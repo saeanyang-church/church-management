@@ -186,6 +186,11 @@ public class TextConfigService {
         return config.getAdditionalFields().getOrDefault(key, defaultValue);
     }
 
+    /** 문구·경로 설정이 저장되는 파일 (설정 내보내기·불러오기에 사용) */
+    public File getConfigFile() {
+        return new File(textConfigPath);
+    }
+
     /** 파일 경로 설정 조회 (없으면 defaultValue 반환) */
     public String getPathConfig(String key, String defaultValue) {
         String value = loadConfig().getAdditionalFields().get("__path_" + key);

@@ -1002,6 +1002,74 @@ span[contenteditable="false"] {
   margin-top: 16px;
 }
 
+/* 경로 입력 + 찾아보기 버튼 */
+.path-row {
+  display: flex;
+  gap: 6px;
+}
+
+.path-row .path-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.browse-btn {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  background: #f5f5f5;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #333;
+  cursor: pointer;
+}
+
+.browse-btn:hover {
+  background: #e0e0e0;
+}
+
+.settings-status {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+
+.settings-status.error {
+  background: #ffebee;
+  color: #c62828;
+}
+
+.settings-extra {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #eee;
+}
+
+.settings-extra-btn {
+  padding: 8px;
+  background: #fafafa;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #333;
+  cursor: pointer;
+}
+
+.settings-extra-btn:hover {
+  background: #eeeeee;
+}
+
+.settings-extra-btn.restart {
+  color: #c62828;
+  border-color: #ef9a9a;
+}
+
 .save-settings-btn {
   flex: 1;
   padding: 10px;

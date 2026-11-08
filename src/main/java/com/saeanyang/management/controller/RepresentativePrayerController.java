@@ -4,6 +4,7 @@ import com.saeanyang.management.model.representativeprayer.RepresentativePrayerP
 import com.saeanyang.management.model.representativeprayer.RepresentativePrayerScheduleRow;
 import com.saeanyang.management.service.RepresentativePrayerService;
 import org.springframework.http.ResponseEntity;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,7 +37,9 @@ public class RepresentativePrayerController {
             RepresentativePrayerPageModel prayerPage = representativePrayerService.buildPrayerPage(y);
             model.addAttribute("prayerPage", prayerPage);
             model.addAttribute("scheduleError", null);
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
+            // 엑셀 내용 문제로 예상 밖의 오류가 나도 화면은 띄우고 원인을 보여준다
+            LoggerFactory.getLogger(RepresentativePrayerController.class).error("대표기도 화면 오류", e);
             model.addAttribute("prayerPage", null);
             model.addAttribute("scheduleError", e.getMessage());
         }

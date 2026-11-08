@@ -486,6 +486,11 @@ public class RepresentativePrayerService {
         objectMapper.writeValue(file, cfg);
     }
 
+    /** 대표기도 순번이 저장되는 파일 (설정 내보내기·불러오기에 사용) */
+    public File getConfigFile() {
+        return resolvedConfigFile();
+    }
+
     private File resolvedConfigFile() {
         if (prayerConfigPath != null && !prayerConfigPath.isBlank()) {
             return new File(prayerConfigPath);

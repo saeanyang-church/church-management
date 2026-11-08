@@ -481,19 +481,36 @@
             <div class="control-section" style="display:block;">
                 <div class="control-group">
                     <label for="excelPathInput">엑셀 파일 경로</label>
-                    <input type="text" id="excelPathInput" class="path-input" placeholder="/path/to/file.xlsx">
+                    <div class="path-row">
+                        <input type="text" id="excelPathInput" class="path-input" placeholder="C:\폴더\명단.xlsx">
+                        <button class="browse-btn" type="button" onclick="browsePath('EXCEL', 'excelPathInput')">찾아보기</button>
+                    </div>
                 </div>
                 <div class="control-group">
                     <label for="logoPathInput">로고 이미지 경로</label>
-                    <input type="text" id="logoPathInput" class="path-input" placeholder="/path/to/logo.png">
+                    <div class="path-row">
+                        <input type="text" id="logoPathInput" class="path-input" placeholder="C:\폴더\로고.png">
+                        <button class="browse-btn" type="button" onclick="browsePath('IMAGE', 'logoPathInput')">찾아보기</button>
+                    </div>
                 </div>
                 <div class="control-group">
                     <label for="illustrationFolderInput">주보 이미지 폴더 경로</label>
-                    <input type="text" id="illustrationFolderInput" class="path-input" placeholder="/path/to/folder">
+                    <div class="path-row">
+                        <input type="text" id="illustrationFolderInput" class="path-input" placeholder="C:\폴더\주보이미지">
+                        <button class="browse-btn" type="button" onclick="browsePath('FOLDER', 'illustrationFolderInput')">찾아보기</button>
+                    </div>
                 </div>
                 <div class="settings-btn-row">
                     <button class="save-settings-btn" type="button" onclick="savePathsConfig()">저장 후 새로고침</button>
                     <button class="reset-btn" type="button" onclick="closeSettingsPanel()">취소</button>
+                </div>
+                <div id="settingsStatus" class="settings-status" hidden></div>
+                <div class="settings-extra">
+                    <button class="settings-extra-btn" type="button" onclick="autoDetectPaths()">🔍 경로 자동으로 찾기</button>
+                    <button class="settings-extra-btn" type="button" onclick="exportSettings()">💾 설정 파일로 저장</button>
+                    <button class="settings-extra-btn" type="button" onclick="document.getElementById('importSettingsFile').click()">📂 설정 파일 불러오기</button>
+                    <input type="file" id="importSettingsFile" accept=".json,application/json" hidden onchange="importSettings(this)">
+                    <button class="settings-extra-btn restart" type="button" onclick="restartApp()">🔄 프로그램 재시작</button>
                 </div>
             </div>
         </div>
@@ -801,6 +818,139 @@
             console.error('경로 저장 실패:', err);
             alert('저장에 실패했습니다.');
         });
+    }
+
+    // 재시작·파일 선택·설정 불러오기 요청에 붙이는 머리글 (서버가 이 머리글이 있는 요청만 받는다)
+    const APP_CONTROL_HEADERS = { 'X-Church-Management': '1' };
+
+    function showSettingsStatus(message, isError) {
+        const box = document.getElementById('settingsStatus');
+        box.textContent = message;
+        box.classList.toggle('error', !!isError);
+        box.hidden = !message;
+    }
+
+    function browsePath(kind, inputId) {
+        const input = document.getElementById(inputId);
+        showSettingsStatus('파일 선택 창을 열었습니다. 작업 표시줄에서 선택 창을 확인해 주세요.');
+        fetch('/api/config/browse', {
+            method: 'POST',
+            headers: Object.assign({ 'Content-Type': 'application/json' }, APP_CONTROL_HEADERS),
+            body: JSON.stringify({ kind, currentPath: input.value.trim() })
+        })
+        .then(r => r.json().then(data => ({ ok: r.ok, data })))
+        .then(({ ok, data }) => {
+            if (!ok) {
+                showSettingsStatus(data.error || '파일 선택 창을 열지 못했습니다. 경로를 직접 입력해 주세요.', true);
+                return;
+            }
+            if (data.path) {
+                input.value = data.path;
+                showSettingsStatus('선택했습니다. [저장 후 새로고침]을 눌러야 적용됩니다.');
+            } else {
+                showSettingsStatus('');
+            }
+        })
+        .catch(err => {
+            console.error('파일 선택 실패:', err);
+            showSettingsStatus('파일 선택 창을 열지 못했습니다. 경로를 직접 입력해 주세요.', true);
+        });
+    }
+
+    function autoDetectPaths() {
+        showSettingsStatus('컴퓨터에서 명단 엑셀·로고·주보 이미지 폴더를 찾는 중입니다…');
+        fetch('/api/config/paths/detect')
+            .then(r => r.json())
+            .then(data => {
+                const found = [];
+                const targets = [
+                    { key: 'excelPath', inputId: 'excelPathInput', label: '엑셀' },
+                    { key: 'logoPath', inputId: 'logoPathInput', label: '로고' },
+                    { key: 'illustrationFolder', inputId: 'illustrationFolderInput', label: '이미지 폴더' }
+                ];
+                targets.forEach(({ key, inputId, label }) => {
+                    if (data[key]) {
+                        document.getElementById(inputId).value = data[key];
+                        found.push(label);
+                    }
+                });
+                if (found.length === 0) {
+                    showSettingsStatus('찾지 못했습니다. [찾아보기]로 직접 골라 주세요.', true);
+                } else {
+                    showSettingsStatus(found.join(', ') + ' 경로를 찾아 채웠습니다. 확인 후 [저장 후 새로고침]을 눌러 주세요.');
+                }
+            })
+            .catch(err => {
+                console.error('자동 찾기 실패:', err);
+                showSettingsStatus('자동 찾기에 실패했습니다.', true);
+            });
+    }
+
+    function exportSettings() {
+        // 브라우저 다운로드로 받는다 (파일 이름: 주보설정-날짜.json)
+        window.location.href = '/api/config/export';
+        showSettingsStatus('설정 파일을 내려받았습니다. 다운로드 폴더를 확인해 주세요.');
+    }
+
+    function importSettings(fileInput) {
+        const file = fileInput.files && fileInput.files[0];
+        fileInput.value = '';
+        if (!file) return;
+        if (!confirm('"' + file.name + '" 설정으로 바꿀까요?\n지금 설정은 백업 파일로 남겨 둡니다.')) return;
+
+        file.text()
+            .then(text => fetch('/api/config/import', {
+                method: 'POST',
+                headers: Object.assign({ 'Content-Type': 'application/json' }, APP_CONTROL_HEADERS),
+                body: text
+            }))
+            .then(r => r.json().then(data => ({ ok: r.ok, data })))
+            .then(({ ok, data }) => {
+                if (!ok) {
+                    showSettingsStatus(data.error || '설정을 불러오지 못했습니다.', true);
+                    return;
+                }
+                alert('설정을 불러왔습니다. 화면을 새로고침합니다.');
+                location.reload();
+            })
+            .catch(err => {
+                console.error('설정 불러오기 실패:', err);
+                showSettingsStatus('설정을 불러오지 못했습니다.', true);
+            });
+    }
+
+    function restartApp() {
+        if (!confirm('프로그램을 다시 시작할까요?\n엑셀과 설정을 처음부터 다시 읽습니다.')) return;
+        showSettingsStatus('재시작 중입니다… 잠시만 기다려 주세요.');
+        fetch('/api/app/restart', { method: 'POST', headers: APP_CONTROL_HEADERS })
+            .then(r => {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                waitForRestart();
+            })
+            .catch(err => {
+                console.error('재시작 요청 실패:', err);
+                showSettingsStatus('재시작 요청에 실패했습니다. 트레이 아이콘의 [재시작]이나 exe 를 다시 실행해 주세요.', true);
+            });
+    }
+
+    // 서버가 내려갔다가 다시 올라오면 화면을 새로고침한다
+    function waitForRestart() {
+        const startedAt = Date.now();
+        let sawDown = false;
+        const timer = setInterval(() => {
+            fetch('/api/app/status', { cache: 'no-store' })
+                .then(r => {
+                    if (r.ok && (sawDown || Date.now() - startedAt > 4000)) {
+                        clearInterval(timer);
+                        location.reload();
+                    }
+                })
+                .catch(() => { sawDown = true; });
+            if (Date.now() - startedAt > 90000) {
+                clearInterval(timer);
+                showSettingsStatus('재시작이 오래 걸립니다. exe 를 다시 실행해 주세요.', true);
+            }
+        }, 1000);
     }
 
     // ===== 간사/목자 호버 안내 (표 전체 영역) =====

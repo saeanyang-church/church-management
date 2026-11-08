@@ -6,27 +6,55 @@ import com.saeanyang.management.model.CellGroup;
 import com.saeanyang.management.model.Person;
 import com.saeanyang.management.model.TeamMember;
 import org.apache.poi.ss.usermodel.*;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 
-import java.io.FileInputStream;
+import java.io.File;
 import java.io.IOException;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
 public class ExcelReaderService {
 
+    /** 머리글(이름·직분 …)이 맨 윗줄이 아닐 때를 위해 위에서부터 이만큼 행을 살핀다. */
+    private static final int HEADER_SEARCH_ROWS = 10;
+    private static final Pattern KOREAN_MONTH_DAY = Pattern.compile("(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일");
+
+    /**
+     * 엑셀 파일을 읽기 전용으로 연다. .xlsx / .xls 둘 다 지원한다.
+     * 엑셀에서 파일을 열어 둔 상태여도 읽을 수 있고, 원본 파일은 바꾸지 않는다.
+     */
+    Workbook openWorkbook(String filePath) throws IOException {
+        if (filePath == null || filePath.isBlank()) {
+            throw new IOException("엑셀 파일 경로가 설정되지 않았습니다. ⚙ 설정에서 경로를 지정해 주세요.");
+        }
+        File file = new File(filePath.trim());
+        if (!file.isFile()) {
+            throw new IOException("엑셀 파일을 찾을 수 없습니다: " + file.getAbsolutePath());
+        }
+        try {
+            return WorkbookFactory.create(file, null, true);
+        } catch (IOException e) {
+            throw new IOException("엑셀 파일을 열 수 없습니다(" + file.getName() + "): " + e.getMessage(), e);
+        } catch (RuntimeException e) {
+            throw new IOException("엑셀 파일 형식을 읽을 수 없습니다(" + file.getName()
+                    + "). .xlsx 또는 .xls 파일인지 확인해 주세요.", e);
+        }
+    }
+
     /**
      * 명단 시트에서 사람 목록만 읽는다 (대표기도 순서 등에 사용).
      */
     public List<Person> readRosterPeople(String filePath, int year) throws IOException {
-        try (FileInputStream fis = new FileInputStream(filePath);
-             Workbook workbook = new XSSFWorkbook(fis)) {
+        try (Workbook workbook = openWorkbook(filePath)) {
             Sheet sheet = findRosterSheet(workbook, year);
             return readPeopleFromExcel(sheet);
         }
@@ -39,8 +67,7 @@ public class ExcelReaderService {
     public BulletinData readBulletinData(String filePath, LocalDate targetSunday) throws IOException {
         BulletinData bulletinData = new BulletinData();
 
-        try (FileInputStream fis = new FileInputStream(filePath);
-             Workbook workbook = new XSSFWorkbook(fis)) {
+        try (Workbook workbook = openWorkbook(filePath)) {
 
             // 시트 목록 출력
             System.out.println("===== 엑셀 시트 목록 =====");
@@ -98,7 +125,7 @@ public class ExcelReaderService {
      * @param sunday 이번 주 일요일 날짜
      * @return 생일자 리스트 (예: ["이상민(14일)", "문다비(16일)"])
      */
-    private List<String> getWeekBirthdays(List<Person> people, LocalDate sunday) {
+    List<String> getWeekBirthdays(List<Person> people, LocalDate sunday) {
         List<String> birthdays = new ArrayList<>();
 
         // 이번 주 범위: 일요일부터 토요일까지
@@ -137,10 +164,8 @@ public class ExcelReaderService {
                     continue;
                 }
 
-                // 이번 주 범위 안에 생일이 있는지 확인
-                LocalDate birthThisYear = LocalDate.of(weekStart.getYear(), month, day);
-
-                if (!birthThisYear.isBefore(weekStart) && !birthThisYear.isAfter(weekEnd)) {
+                // 이번 주 7일 중 같은 월·일이 있는지 확인 (12월 말~1월 초처럼 해가 바뀌는 주도 포함)
+                if (isBirthdayInWeek(weekStart, month, day)) {
                     birthdays.add(person.getName() + "(" + day + "일)");
                     System.out.println("  → 생일자 발견: " + person.getName() + " (생일: " + month + "월 " + day + "일)");
                 }
@@ -151,6 +176,16 @@ public class ExcelReaderService {
 
         System.out.println("===== 총 " + birthdays.size() + "명의 생일자 =====");
         return birthdays;
+    }
+
+    private static boolean isBirthdayInWeek(LocalDate weekStart, int month, int day) {
+        for (int i = 0; i < 7; i++) {
+            LocalDate date = weekStart.plusDays(i);
+            if (date.getMonthValue() == month && date.getDayOfMonth() == day) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -213,7 +248,7 @@ public class ExcelReaderService {
         System.out.println("총 행 수: " + sheet.getLastRowNum());
 
         // 헤더 행 찾기 및 컬럼 인덱스 파악
-        Row headerRow = sheet.getRow(0);
+        Row headerRow = findHeaderRow(sheet);
         if (headerRow == null) {
             System.out.println("헤더 행을 찾을 수 없습니다!");
             return people;
@@ -249,7 +284,7 @@ public class ExcelReaderService {
 
         // 데이터 읽기 (헤더 다음 행부터)
         System.out.println("===== 데이터 읽기 시작 =====");
-        for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+        for (int i = headerRow.getRowNum() + 1; i <= sheet.getLastRowNum(); i++) {
             Row row = sheet.getRow(i);
             if (row == null) continue;
 
@@ -369,42 +404,99 @@ public class ExcelReaderService {
                 .collect(Collectors.toList());
     }
 
-    private String getCellValue(Row row, int cellIndex) {
-        if (row == null) return "";
+    /**
+     * 머리글 행을 찾는다. 맨 윗줄에 제목 등이 있어도 "이름" 칸이 있는 첫 행을 머리글로 본다.
+     */
+    private Row findHeaderRow(Sheet sheet) {
+        int last = Math.min(sheet.getLastRowNum(), HEADER_SEARCH_ROWS - 1);
+        for (int r = 0; r <= last; r++) {
+            Row row = sheet.getRow(r);
+            if (row == null || row.getLastCellNum() < 0) continue;
+            for (int c = 0; c < row.getLastCellNum(); c++) {
+                if (getCellValue(row, c).contains("이름")) {
+                    return row;
+                }
+            }
+        }
+        return sheet.getRow(0);
+    }
+
+    /** 수식 셀이면 엑셀이 저장해 둔 계산 결과의 종류를, 아니면 셀 자체의 종류를 돌려준다. */
+    private static CellType effectiveType(Cell cell) {
+        return cell.getCellType() == CellType.FORMULA ? cell.getCachedFormulaResultType() : cell.getCellType();
+    }
+
+    /** 숫자를 소수점 없는 정수면 정수로, 아니면 그대로 글자로 바꾼다. (int 범위를 넘는 숫자도 안전) */
+    private static String numberText(double value) {
+        if (value == Math.rint(value) && !Double.isInfinite(value)) {
+            return String.valueOf((long) value);
+        }
+        return String.valueOf(value);
+    }
+
+    String getCellValue(Row row, int cellIndex) {
+        if (row == null || cellIndex < 0) return "";
         Cell cell = row.getCell(cellIndex);
         if (cell == null) return "";
 
-        switch (cell.getCellType()) {
-            case STRING:
-                return cell.getStringCellValue();
-            case NUMERIC:
-                if (DateUtil.isCellDateFormatted(cell)) {
-                    return cell.getDateCellValue().toString();
-                } else {
-                    return String.valueOf((int) cell.getNumericCellValue());
-                }
-            case BOOLEAN:
-                return String.valueOf(cell.getBooleanCellValue());
-            case FORMULA:
-                return cell.getCellFormula();
-            default:
-                return "";
+        try {
+            switch (effectiveType(cell)) {
+                case STRING:
+                    return cell.getStringCellValue();
+                case NUMERIC:
+                    if (DateUtil.isCellDateFormatted(cell)) {
+                        return cell.getLocalDateTimeCellValue().toLocalDate().format(DateTimeFormatter.ISO_LOCAL_DATE);
+                    }
+                    return numberText(cell.getNumericCellValue());
+                case BOOLEAN:
+                    return String.valueOf(cell.getBooleanCellValue());
+                default:
+                    return "";
+            }
+        } catch (RuntimeException e) {
+            // 수식 오류(#N/A 등)처럼 값을 꺼낼 수 없는 셀은 빈 칸으로 본다
+            return "";
         }
+    }
+
+    /**
+     * 휴대폰 번호가 숫자로 저장되어 맨 앞 0이 사라진 경우(1012345678) 0을 되살린다.
+     */
+    static String normalizePhone(String phone) {
+        if (phone == null) return "";
+        String trimmed = phone.trim();
+        if (trimmed.matches("1\\d{8,9}")) {
+            return "0" + trimmed;
+        }
+        return trimmed;
     }
 
     /**
      * 생일 셀의 값을 M.d 형식으로 반환한다
      */
-    private String getBirthdayValue(Row row, int cellIndex) {
-        if (row == null) return "";
+    String getBirthdayValue(Row row, int cellIndex) {
+        if (row == null || cellIndex < 0) return "";
         Cell cell = row.getCell(cellIndex);
         if (cell == null) return "";
 
-        switch (cell.getCellType()) {
+        CellType type;
+        try {
+            type = effectiveType(cell);
+        } catch (RuntimeException e) {
+            return "";
+        }
+
+        switch (type) {
             case STRING:
                 // 이미 문자열로 저장된 경우
                 String value = cell.getStringCellValue().trim();
                 if (value.isEmpty()) return "";
+
+                // "1월 15일" 형식
+                Matcher korean = KOREAN_MONTH_DAY.matcher(value);
+                if (korean.find()) {
+                    return Integer.parseInt(korean.group(1)) + "." + Integer.parseInt(korean.group(2));
+                }
 
                 // yyyy.M.d 형식 (예: "2000.1.15", "1990.12.31")
                 if (value.contains(".")) {
@@ -454,23 +546,35 @@ public class ExcelReaderService {
                 return value;
 
             case NUMERIC:
-                // 엑셀 날짜 시리얼 번호로 저장된 경우 (예: 45996)
                 try {
-                    java.util.Date date = cell.getDateCellValue();
-                    java.time.LocalDate localDate = date.toInstant()
-                        .atZone(java.time.ZoneId.systemDefault())
-                        .toLocalDate();
-                    return localDate.getMonthValue() + "." + localDate.getDayOfMonth();
-                } catch (Exception e) {
-                    // 날짜가 아닌 일반 숫자인 경우
-                    int numValue = (int) cell.getNumericCellValue();
-                    if (numValue > 0 && numValue <= 1231) {
-                        int month = numValue / 100;
-                        int day = numValue % 100;
-                        if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-                            return month + "." + day;
-                        }
+                    double raw = cell.getNumericCellValue();
+                    // 날짜 서식 셀 (엑셀 날짜 시리얼 번호)
+                    if (DateUtil.isCellDateFormatted(cell)) {
+                        LocalDate localDate = cell.getLocalDateTimeCellValue().toLocalDate();
+                        return localDate.getMonthValue() + "." + localDate.getDayOfMonth();
                     }
+                    // 일반 숫자: 1231(월일) · 990115(연월일 6자리) · 19990115(연월일 8자리)
+                    long numValue = (long) raw;
+                    int digits = String.valueOf(numValue).length();
+                    int monthDay = -1;
+                    if (numValue >= 101 && numValue <= 1231) {
+                        monthDay = (int) numValue;
+                    } else if (digits == 6 || digits == 8) {
+                        monthDay = (int) (numValue % 10000);
+                    }
+                    int month = monthDay / 100;
+                    int day = monthDay % 100;
+                    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+                        return month + "." + day;
+                    }
+                    // 서식은 '일반'이지만 날짜 시리얼 번호(5자리)로 저장된 값
+                    if (digits == 5 && DateUtil.isValidExcelDate(raw)) {
+                        LocalDate localDate = DateUtil.getJavaDate(raw).toInstant()
+                                .atZone(ZoneId.systemDefault()).toLocalDate();
+                        return localDate.getMonthValue() + "." + localDate.getDayOfMonth();
+                    }
+                    return "";
+                } catch (RuntimeException e) {
                     return "";
                 }
 
@@ -500,13 +604,12 @@ public class ExcelReaderService {
     public List<CellGroup> readAttendanceData(String filePath, YearMonth selectedMonth) throws IOException {
         List<CellGroup> cellGroups = new ArrayList<>();
 
-        try (FileInputStream fis = new FileInputStream(filePath);
-             Workbook workbook = new XSSFWorkbook(fis)) {
+        try (Workbook workbook = openWorkbook(filePath)) {
             YearMonth targetMonth = selectedMonth == null ? YearMonth.now() : selectedMonth;
             Sheet sheet = findRosterSheet(workbook, targetMonth.getYear());
 
             // 헤더 행 찾기
-            Row headerRow = sheet.getRow(0);
+            Row headerRow = findHeaderRow(sheet);
             if (headerRow == null) {
                 return cellGroups;
             }
@@ -543,7 +646,7 @@ public class ExcelReaderService {
             // 셀별로 데이터 그룹화
             Map<String, List<AttendanceMember>> cellMap = new LinkedHashMap<>();
 
-            for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+            for (int i = headerRow.getRowNum() + 1; i <= sheet.getLastRowNum(); i++) {
                 Row row = sheet.getRow(i);
                 if (row == null) continue;
 
@@ -558,7 +661,7 @@ public class ExcelReaderService {
 
                 String cell = cellCol >= 0 ? getCellValue(row, cellCol) : "";
                 String birthday = birthdayCol >= 0 ? getBirthdayValue(row, birthdayCol) : "";
-                String phone = phoneCol >= 0 ? getCellValue(row, phoneCol) : "";
+                String phone = phoneCol >= 0 ? normalizePhone(getCellValue(row, phoneCol)) : "";
                 String action = actionCol >= 0 ? getCellValue(row, actionCol) : "";
                 String training = trainingCol >= 0 ? getCellValue(row, trainingCol) : "";
                 String attendance = attendanceCol >= 0 ? getCellValue(row, attendanceCol) : "";

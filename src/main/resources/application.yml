@@ -16,5 +16,19 @@ bulletin:
   representative-prayer:
     path: ${BULLETIN_REPRESENTATIVE_PRAYER_PATH:${user.home}/.church-management/representative-prayer.json}
 
+  # 프로그램이 켜질 때 비어 있는 경로를 자동으로 찾아 채운다
+  auto-detect:
+    enabled: ${BULLETIN_AUTO_DETECT:true}
+
 server:
+  # ChurchManagementApplication.PORT 기본값과 같은 값이어야 한다 (-Dserver.port 로 함께 바뀐다)
   port: 8082
+
+# exe 로 실행하면 콘솔 창이 없으므로 기록을 파일로 남긴다
+logging:
+  file:
+    name: ${user.home}/.church-management/logs/app.log
+  logback:
+    rollingpolicy:
+      max-file-size: 5MB
+      max-history: 7

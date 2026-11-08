@@ -45,6 +45,14 @@ bootJar {
 def isWindows = System.getProperty('os.name').toLowerCase().contains('windows')
 def jpackageBin = "${System.getProperty('java.home')}/bin/jpackage${isWindows ? '.exe' : ''}"
 
+// Windows 설치형 exe 는 WiX 3 (candle.exe·light.exe) 가 필요하다. PATH 에 없으면 기본 설치 위치에서 찾는다.
+def wixBinDir = {
+	def base = new File('C:/Program Files (x86)')
+	def dirs = base.listFiles({ f -> f.isDirectory() && f.name.startsWith('WiX Toolset v3') } as FileFilter)
+	def found = dirs?.sort { it.name }?.reverse()?.find { new File(it, 'bin/candle.exe').exists() }
+	return found ? new File(found, 'bin').absolutePath : null
+}
+
 // ===== 앱 패키징 (jpackage) =====
 // macOS : ./gradlew packageApp         → build/dist/ChurchManagement.app
 // Windows: ./gradlew packageApp        → build/dist/ChurchManagement-1.0.0.exe  (설치파일)
@@ -65,18 +73,28 @@ tasks.register('packageApp', Exec) {
 			'--main-jar', jarName,
 			'--name', 'ChurchManagement',
 			'--app-version', version,
-			'--description', '주보 관리',
+			'--description', isWindows ? 'Church Bulletin Manager' : '주보 관리',
 			'--type', packageType,
 			'--dest', layout.buildDirectory.dir('dist').get().asFile.absolutePath,
 			'--java-options', '-Djava.awt.headless=false',
 			'--java-options', '-Xmx512m']
 
 		if (isWindows) {
+			def wix = wixBinDir()
+			if (wix == null) {
+				throw new GradleException('WiX Toolset 3 이 필요합니다: winget install WiXToolset.WiXToolset')
+			}
+			environment 'PATH', "${System.getenv('PATH')};${wix}"
+
+			// 설치 위치는 묻지 않고 사용자 폴더(AppData\Local\ChurchManagement)에 설치한다.
+			// 바탕 화면·시작 메뉴 바로가기를 만들고, 같은 upgrade-uuid 로 새 버전이 이전 버전을 덮어쓴다.
+			// 설치 파일(MSI)은 영문 코드 페이지라 한글 글자를 넣으면 WiX 가 오류 311 로 실패한다
 			cmd += [
 				'--win-menu',
+				'--win-menu-group', 'ChurchManagement',
 				'--win-shortcut',
-				'--win-dir-chooser',
-				'--win-per-user-install'
+				'--win-per-user-install',
+				'--win-upgrade-uuid', '6f1d6a2e-3c4b-4f7a-9a51-0c2b7e8d4f10'
 			]
 		} else {
 			cmd += ['--java-options', '-Dapple.awt.application.name=ChurchManagement']
@@ -135,7 +153,7 @@ tasks.register('packageWindowsExe', Exec) {
 			'--main-jar', jarName,
 			'--name', 'ChurchManagement',
 			'--app-version', version,
-			'--description', '주보 관리',
+			'--description', 'Church Bulletin Manager',
 			'--type', 'exe',
 			'--dest', layout.buildDirectory.dir('dist-installer').get().asFile.absolutePath,
 			'--java-options', '-Djava.awt.headless=false',

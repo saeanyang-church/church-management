@@ -6,6 +6,8 @@ import com.saeanyang.management.model.EditableTextConfig;
 import com.saeanyang.management.service.ExcelReaderService;
 import com.saeanyang.management.service.RepresentativePrayerService;
 import com.saeanyang.management.service.TextConfigService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -36,6 +38,8 @@ import java.util.List;
 @Controller
 @RequestMapping
 public class BulletinController {
+
+    private static final Logger log = LoggerFactory.getLogger(BulletinController.class);
 
     private final ExcelReaderService excelReaderService;
     private final TextConfigService textConfigService;
@@ -154,7 +158,9 @@ public class BulletinController {
                 bulletinData.setMonthlyRepresentativePrayers(null);
                 bulletinData.setMonthlyOfferingText(null);
             }
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
+            // 엑셀 내용 때문에 예상 밖의 오류가 나도 주보 화면은 띄우고 원인을 보여준다
+            log.error("주보 화면 엑셀 읽기 오류", e);
             model.addAttribute("error", "엑셀 파일을 읽을 수 없습니다: " + e.getMessage());
         }
         return "weekly-bulletin";
@@ -181,7 +187,8 @@ public class BulletinController {
             List<CellGroup> cellGroups = excelReaderService.readAttendanceData(effectiveExcelPath(), selectedMonth);
             model.addAttribute("cellGroups", cellGroups);
             model.addAttribute("selectedMonthInput", selectedMonth.toString()); // yyyy-MM
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
+            log.error("출석 화면 엑셀 읽기 오류", e);
             model.addAttribute("error", "엑셀 파일을 읽을 수 없습니다: " + e.getMessage());
         }
         return "attendance";
