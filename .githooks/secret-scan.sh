@@ -57,6 +57,14 @@ done < <(git diff --cached --no-color -U0 --diff-filter=ACM | awk '
   }
 ')
 
+# 명단(개인정보) 스프레드시트는 공개 저장소에 올리지 않는다
+SHEETS=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACR | grep -iE '\.(xlsx|xlsm|xlsb|xls|ods|numbers|csv|tsv)$' || true)
+if [ -n "$SHEETS" ]; then
+  echo "✗ [pre-commit] 스프레드시트 파일은 커밋하지 않습니다(명단 개인정보):"
+  printf '%s\n' "$SHEETS" | sed 's/^/  /'
+  exit 1
+fi
+
 if [ "$findings" -gt 0 ]; then
   echo ""
   echo "✗ [pre-commit] 시크릿 의심 ${findings}건 발견 → 커밋 중단."
