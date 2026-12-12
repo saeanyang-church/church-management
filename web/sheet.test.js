@@ -81,6 +81,11 @@ test("칸 종류별로 화면 글자와 엑셀 값을 오간다", () => {
   assert.equal(columnKind("생년월일"), "date");
   assert.equal(columnKind("행삶"), "mark");
   assert.equal(columnKind("이름"), null);
+  const { choices } = require("./sheet.js");
+  // [열 이름, 고르기 창 값] — 목장·셀·직분·상태는 쓰인 값, 행삶·양육은 ◯/△, 그 밖은 입력
+  for (const [h, want] of [["직분", ["리더"]], ["목장", ["리더"]], ["셀", ["리더"]], ["상태", ["리더"]], ["행삶", ["◯", "△"]], ["생년월일", null], ["이름", null]]) {
+    assert.deepEqual(choices(columnKind(h), ["리더"]), want, `${h} 고르기 값`);
+  }
   // [칸 종류, 엑셀 값, 화면 글자, 새로 입력한 글자, 다시 쓸 값]
   const cases = [
     ["date", 45983, "2025-11-22", "2025-11-23", 45984],            // 날짜 일련번호는 일련번호로
