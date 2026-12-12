@@ -54,8 +54,10 @@
 
       <div class="head">
         <h1>인원 관리</h1>
+        <span class="tabs" id="tabs"><button data-tab="list" class="on">명단</button><button data-tab="org">조직도</button></span>
         <select class="field" id="sheet" title="시트"></select>
         <span class="count" id="count"></span>
+        <label class="chk" id="offWrap" hidden><input type="checkbox" id="showOff"> 쉬는 사람도 보기</label>
         <span class="grow"><span class="selbar" id="selBar" hidden>
           <span class="picked" id="picked"></span>
           <select class="field" id="bulkCol"></select>
@@ -81,7 +83,7 @@
         <button class="btn primary" id="save" title="저장 (Ctrl+S)" disabled>저장<span class="badge" id="badge" hidden></span></button>
       </div>
 
-      <div class="bar">
+      <div class="bar" id="bar">
         <label class="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           <input class="field" type="search" id="search" placeholder="검색" />
@@ -89,10 +91,8 @@
         <span id="filters"></span>
       </div>
 
-      <div class="body">
-        <nav class="org" id="org" aria-label="조직도"></nav>
-        <div class="grid-wrap"><table id="grid"></table></div>
-      </div>
+      <div class="grid-wrap" id="gridWrap"><table id="grid"></table></div>
+      <div class="board" id="board" hidden></div>
     </div>
   </div>
 </div>
@@ -103,10 +103,13 @@
   <hr>
   <button data-act="delete" class="danger" id="menuDelete">삭제</button>
 </div>
+<div class="pick" id="pick" role="listbox" hidden></div>
+<input type="file" id="fileInput" accept=".xlsx" hidden />
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" integrity="sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz" crossorigin="anonymous"></script>
 <script src="sheet.js"></script>
 <script src="app.js"></script>
+<script src="org.js"></script>
 </body>
 </html>

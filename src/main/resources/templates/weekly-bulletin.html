@@ -2,8 +2,11 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>청년부 주보</title>
     <link rel="stylesheet" th:href="@{/weekly-bulletin.css}" />
+    <link rel="stylesheet" th:href="@{/css/responsive.css}" />
+    <script th:src="@{/js/zoom.js}"></script>
 </head>
 
 <body>
@@ -1090,39 +1093,7 @@
     }
 
     // ===== 줌 컨트롤 기능 =====
-    const pageStack = document.querySelector('.page-stack');
-    const slider = document.getElementById('zoom-slider');
-    const zoomOutBtn = document.getElementById('zoom-out');
-    const zoomInBtn = document.getElementById('zoom-in');
-
-    function updateZoom(value) {
-        const scale = value / 100;
-        pageStack.style.transform = `scale(${scale})`;
-        pageStack.style.transformOrigin = 'top center';
-        slider.value = value;
-    }
-
-    // 슬라이더 값 변경 시
-    slider.addEventListener('input', function() {
-        updateZoom(this.value);
-    });
-
-    // - 버튼
-    zoomOutBtn.addEventListener('click', function() {
-        let value = parseInt(slider.value) - 10;
-        if (value < 50) value = 50;
-        updateZoom(value);
-    });
-
-    // + 버튼
-    zoomInBtn.addEventListener('click', function() {
-        let value = parseInt(slider.value) + 10;
-        if (value > 150) value = 150;
-        updateZoom(value);
-    });
-
-    // 초기 줌 설정 (100%)
-    updateZoom(100);
+    setupZoom(document.querySelector('.page-stack'));
 </script>
 
 </body>

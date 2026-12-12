@@ -26,8 +26,16 @@
   const KINDS = [
     { kind: "date", test: h => /생일|생년월일/.test(h) },
     { kind: "mark", test: h => /행삶|양육/.test(h) },   // 출석 화면과 같이 1 = ◯, 0 = △
+    { kind: "pick", test: h => /직분|목장|셀|상태/.test(h) },  // 그 칸에 이미 쓰인 값 중에서 고른다
   ];
   const columnKind = header => (KINDS.find(k => k.test(header)) || {}).kind || null;
+
+  /** 고르기 창에 보일 값. 고르기 칸이 아니면 null. used = 그 칸에 이미 쓰인 값 */
+  function choices(kind, used) {
+    if (kind === "mark") return ["◯", "△"];
+    if (kind === "pick") return used;
+    return null;
+  }
 
   const DAY = 86400000, EXCEL_EPOCH = Date.UTC(1899, 11, 30);
   const ymd = d => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
@@ -149,7 +157,7 @@
     if (oldEnd > newEnd) ws.spliceRows(newEnd + 1, oldEnd - newEnd);
   }
 
-  const api = { cellText, displayText, toValue, columnKind, rosterSheets, readTable, writeTable };
+  const api = { cellText, displayText, toValue, columnKind, choices, rosterSheets, readTable, writeTable };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.RosterSheet = api;
 })(this);

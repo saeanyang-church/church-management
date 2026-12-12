@@ -8,7 +8,7 @@ const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;"
 const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
 const FILTERS = ["목장", "셀", "상태"];
 const SYNC_OK = "엑셀과 같음";
-const ACTIVE = "\u0000active";   // 상태 필터 「출석하는 사람」 — 출석 화면처럼 상태가 빈칸인 사람
+const ACTIVE = "\u0000active";   // 상태 필터 「출석자」 — 출석 화면처럼 상태가 빈칸인 사람
 
 // ── 열린 파일 ──
 let fileHandle = null, loadedBytes = null, loadedVersion = "", sheetName = null, fileMissing = false, saving = false;
@@ -20,6 +20,9 @@ let filterEls = [], statusCol = -1;
 let sort = { col: -1, dir: 1 }, sel = null, editing = null, lastPick = null, menuRow = null;
 
 const versionOf = file => `${file.lastModified}-${file.size}`;
+// 폰 브라우저처럼 파일에 바로 쓰지 못하는 곳: 골라서 열고, 저장하면 고친 파일을 내려받는다
+const canWrite = "showOpenFilePicker" in window;
+const fileOnly = file => ({ name: file.name, getFile: async () => file });
 const findCol = name => { const i = headers.indexOf(name); return i >= 0 ? i : headers.findIndex(h => h.includes(name)); };
 
 // ── 이 브라우저 안 저장소: 파일 위치(handle)와 저장 전 백업 ──
@@ -86,9 +89,9 @@ async function openHandle(handle) {
   $("conflict").hidden = true;
   $("welcome").hidden = true;
   $("main").hidden = false;
-  setSync("", SYNC_OK);
+  setSync("", handle.createWritable ? SYNC_OK : "저장하면 고친 파일을 내려받습니다");
   render();
-  await idb.set("handle", handle);
+  if (handle.kind) await idb.set("handle", handle);
 }
 
 function buildColumnControls() {
@@ -109,6 +112,7 @@ function buildColumnControls() {
 
 async function pickFile() {
   if (changeCount() && !confirm("저장하지 않은 변경이 있습니다. 버리고 다른 파일을 열까요?")) return;
+  if (!canWrite) return $("fileInput").click();
   let handle;
   try {
     [handle] = await window.showOpenFilePicker({
@@ -131,7 +135,7 @@ async function save(force = false) {
   try {
     const file = await fileHandle.getFile();
     if (!force && versionOf(file) !== loadedVersion) return showConflict();
-    if (await fileHandle.requestPermission({ mode: "readwrite" }) !== "granted") throw new Error("파일 수정 권한이 없습니다");
+    if (fileHandle.requestPermission && await fileHandle.requestPermission({ mode: "readwrite" }) !== "granted") throw new Error("파일 수정 권한이 없습니다");
     await idb.addBackup({ name: file.name, time: Date.now(), bytes: await file.arrayBuffer() });
 
     const wb = new ExcelJS.Workbook();
@@ -141,11 +145,18 @@ async function save(force = false) {
       rows: rows.map(r => ({ src: r.added ? null : r.src, vals: r.vals })),
     });
     const out = await wb.xlsx.writeBuffer();
-    const w = await fileHandle.createWritable();
-    await w.write(out);
-    await w.close();
+    if (fileHandle.createWritable) {
+      const w = await fileHandle.createWritable();
+      await w.write(out);
+      await w.close();
+    } else {
+      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([out])), download: fileHandle.name });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      fileHandle = fileOnly(new File([out], fileHandle.name, { lastModified: Date.now() }));
+    }
     await openHandle(fileHandle);
-    toast("저장했습니다");
+    toast(fileHandle.createWritable ? "저장했습니다" : "고친 파일을 내려받았습니다");
   } catch (e) {
     toast(`저장하지 못했습니다: ${e.message}`, true);
   } finally {
@@ -168,7 +179,7 @@ function showConflict() {
   setSync("warn", "엑셀 파일이 바뀜");
 }
 async function checkFile() {
-  if (!fileHandle || saving || editing) return;
+  if (!fileHandle || !fileHandle.createWritable || saving || editing || !pickEl.hidden) return;
   let file;
   try { file = await fileHandle.getFile(); } catch {
     fileMissing = true;
@@ -192,10 +203,9 @@ function changeCount() {
   return n;
 }
 
-// skip: 조직도 인원 수를 셀 때 목장·셀 필터는 빼고 센다
-function filteredRows(skip = []) {
+function filteredRows() {
   const q = $("search").value.trim();
-  return rows.filter(r => (!q || r.vals.some(v => v.includes(q))) && filterEls.every(f => skip.includes(f.name) || matchFilter(f, r)));
+  return rows.filter(r => (!q || r.vals.some(v => v.includes(q))) && filterEls.every(f => matchFilter(f, r)));
 }
 
 function visibleRows() {
@@ -207,57 +217,68 @@ function visibleRows() {
 const matchFilter = (f, r) => !f.el.value || (f.el.value === ACTIVE ? !r.vals[f.c].trim() : r.vals[f.c] === f.el.value);
 const valuesOf = c => [...new Set(rows.map(r => r.vals[c]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko", { numeric: true }));
 
-// 조직도: 목장 → 셀 묶음. 누르면 목장·셀 필터를 그 값으로 맞춘다
-const filterOf = name => filterEls.find(f => f.name === name);
-function renderOrg() {
-  const org = $("org"), g = filterOf("목장"), c = filterOf("셀");
-  org.hidden = !g && !c;
-  if (org.hidden) return;
-  const roleCol = findCol("직분");
-  const leaders = (list, role) => roleCol < 0 ? "" :
-    list.filter(r => r.vals[roleCol].includes(role)).map(r => r.vals[0]).join(", ");
-  const base = filteredRows(["목장", "셀"]);
-  const groups = new Map();
-  base.forEach(r => {
-    const gk = g ? r.vals[g.c] || "목장 없음" : "";
-    if (!groups.has(gk)) groups.set(gk, new Map());
-    const cells = groups.get(gk), ck = c ? r.vals[c.c] || "셀 없음" : "";
-    cells.set(ck, [...(cells.get(ck) || []), r]);
-  });
-  const cmp = (a, b) => a.localeCompare(b, "ko", { numeric: true });
-  const gv = g ? g.el.value : "", cv = c ? c.el.value : "";
-  const item = (cls, label, list, role, data, on) => {
+// 고를 수 있는 칸이면 고르기 창에 보일 값, 아니면 null — 명단 표와 조직도가 같이 쓴다
+const optionsOf = c => c < 0 ? null : RosterSheet.choices(RosterSheet.columnKind(headers[c]), valuesOf(c));
+const MARK_NOTE = { "◯": "완료", "△": "진행중" };
+
+// ── 고르기 창: 목록에서 누르거나 ↑↓ Enter 로 고른다. items = [{ label, v?, note?, run?, cur? }] ──
+const pickEl = $("pick");
+let pickItems = [], pickOn = 0, pickDone = null, pickAnchor = null, pickToggled = false;
+// anchor = 창을 연 칸·이름표. 그것을 다시 누르면 창이 닫히기만 하고 다시 열리지 않는다
+function openPick(x, y, items, done, anchor) {
+  pickAnchor = anchor;
+  pickItems = items;
+  pickDone = done;
+  pickOn = Math.max(0, items.findIndex(it => it.cur));
+  pickEl.replaceChildren(...items.map((it, i) => {
     const b = document.createElement("button");
-    b.className = cls + (on ? " on" : "");
-    Object.assign(b.dataset, data);
-    const name = document.createElement("span");
-    name.textContent = label;
-    const n = document.createElement("span");
-    n.className = "n";
-    n.textContent = list.length;
-    b.append(name, n);
-    const who = role && leaders(list, role);
-    if (who) { const w = document.createElement("small"); w.textContent = who; b.append(w); }
+    b.dataset.i = i;
+    b.className = (it.run || it.v === "" ? "muted" : "") + (it.cur ? " cur" : "");
+    b.textContent = it.label;
+    if (it.note) { const n = document.createElement("small"); n.textContent = it.note; b.append(n); }
     return b;
-  };
-  const nodes = [item("all", "전체", base, "", { g: "", c: "" }, !gv && !cv)];
-  [...groups.keys()].sort(cmp).forEach(gk => {
-    const cells = groups.get(gk), all = [...cells.values()].flat();
-    const gval = gk === "목장 없음" ? "" : gk;
-    if (g) nodes.push(item("group", gk, all, "목자", { g: gval, c: "" }, gv === gval && !cv));
-    if (c) [...cells.keys()].sort(cmp).forEach(ck => {
-      const cval = ck === "셀 없음" ? "" : ck;
-      nodes.push(item(g ? "cell" : "group", ck, cells.get(ck), "리더", { g: gval, c: cval }, !!cv && cv === cval && gv === gval));
-    });
-  });
-  org.replaceChildren(...nodes);
+  }));
+  pickEl.hidden = false;
+  pickEl.style.left = Math.min(x, innerWidth - pickEl.offsetWidth - 8) + "px";
+  pickEl.style.top = Math.min(y, innerHeight - pickEl.offsetHeight - 8) + "px";
+  markPick();
 }
-$("org").addEventListener("click", e => {
-  const b = e.target.closest("button");
+function markPick() { [...pickEl.children].forEach((b, i) => b.classList.toggle("on", i === pickOn)); }
+function closePick() { pickEl.hidden = true; pickDone = null; }
+function choosePick(i) {
+  const it = pickItems[i], done = pickDone;
+  closePick();
+  if (it.run) it.run(); else done(it.v);
+}
+pickEl.addEventListener("click", e => { const b = e.target.closest("button"); if (b) choosePick(+b.dataset.i); });
+function pickKey(e) {
+  e.preventDefault();
+  if (e.key === "Escape") return closePick();
+  if (e.key === "Enter") return choosePick(pickOn);
+  const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (d) { pickOn = (pickOn + d + pickItems.length) % pickItems.length; markPick(); }
+}
+
+// 고르기 칸을 누르면 입력 대신 고르기 창
+function startPick() {
+  const td = grid.querySelector("td.sel");
+  const opts = td && optionsOf(sel.col);
+  if (!opts) return false;
+  const { id, col: c } = sel, r = rows.find(r => r.id === id), kind = RosterSheet.columnKind(headers[c]);
+  const items = opts.map(v => ({ v, label: v, note: MARK_NOTE[v], cur: v === r.vals[c] }));
+  items.push({ v: "", label: "비우기" });
+  if (kind === "pick") items.push({ label: "직접 입력…", run: () => startEdit() });
+  const rect = td.getBoundingClientRect();
+  openPick(rect.left, rect.bottom + 2, items, v => { const b = []; setValue(b, id, c, v); record(b); render(); }, td);
+  return true;
+}
+
+let tab = "list";
+$("tabs").addEventListener("click", e => {
+  const b = e.target.closest("[data-tab]");
   if (!b) return;
-  const g = filterOf("목장"), c = filterOf("셀");
-  if (g) g.el.value = b.dataset.g;
-  if (c) c.el.value = b.dataset.c;
+  tab = b.dataset.tab;
+  $("tabs").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
   render();
 });
 
@@ -266,12 +287,11 @@ function render() {
     const cur = f.keep ?? f.el.value, vals = valuesOf(f.c);
     f.keep = undefined;
     f.el.length = 1;
-    if (f.c === statusCol) f.el.add(new Option("출석하는 사람", ACTIVE));
+    if (f.c === statusCol) f.el.add(new Option("출석자", ACTIVE));
     vals.forEach(v => f.el.add(new Option(v, v)));
     f.el.value = vals.includes(cur) || (cur === ACTIVE && f.c === statusCol) ? cur : "";
     f.el.classList.toggle("on", !!f.el.value);
   });
-  renderOrg();
   const vis = visibleRows();
   const allPicked = vis.length > 0 && vis.every(r => picked.has(r.id));
   const span = headers.length + 1;
@@ -303,6 +323,15 @@ function render() {
   $("selBar").hidden = picked.size === 0;
   $("picked").textContent = `${picked.size}명 선택`;
   $("bulkList").replaceChildren(...valuesOf(+$("bulkCol").value).map(v => new Option(v)));
+
+  const org = tab === "org";
+  $("bar").hidden = $("gridWrap").hidden = org;
+  $("board").hidden = $("offWrap").hidden = !org;
+  if (org) {
+    $("selBar").hidden = true;
+    $("count").textContent = `${rows.length}명`;
+    renderBoard();
+  }
 }
 
 // ── 고치기 ──
@@ -326,7 +355,7 @@ function record(batch) { if (batch.length) { undoStack.push(batch); redoStack.le
 
 function startEdit(initial) {
   const td = grid.querySelector("td.sel");
-  if (!td) return;
+  if (!td || editing) return;   // 누름 + 더블클릭이 겹쳐 두 번 열면 첫 입력이 지워지며 닫힌다
   const r = rows.find(r => r.id === sel.id);
   editing = { ...sel };
   td.innerHTML = `<input value="${esc(initial ?? r.vals[sel.col])}">`;
@@ -417,9 +446,14 @@ grid.addEventListener("click", e => {
   }
   if (e.target.closest("[data-addend]")) return addRowAt(rows.length);
   const td = e.target.closest("td.cell");
-  if (td && !editing) { sel = { id: +td.parentElement.dataset.id, col: +td.dataset.col }; render(); }
+  if (td && !editing) {
+    if (pickToggled) { pickToggled = false; return; }
+    const id = +td.parentElement.dataset.id, col = +td.dataset.col;
+    if (sel && sel.id === id && sel.col === col && !optionsOf(col)) return startEdit();   // 고른 칸을 한 번 더 누르면 입력(터치 화면)
+    sel = { id, col }; render(); startPick();
+  }
 });
-grid.addEventListener("dblclick", e => { if (e.target.closest("td.cell")) startEdit(); });
+grid.addEventListener("dblclick", e => { if (e.target.closest("td.cell") && !optionsOf(sel.col)) startEdit(); });
 
 document.addEventListener("keydown", e => {
   if (!fileHandle) return;
@@ -429,12 +463,17 @@ document.addEventListener("keydown", e => {
   if (mod && k === "z") { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if (mod && k === "y") { e.preventDefault(); return redo(); }
   if (mod && k === "s") { e.preventDefault(); return save(); }
+  if (!pickEl.hidden) {
+    if (e.key.length !== 1 && e.key !== "Process" && !e.isComposing) return pickKey(e);
+    closePick();   // 글자를 치면 고르기 대신 바로 입력한다
+  }
+  if (tab !== "list") return;
   if (e.key === "Escape" && !menu.hidden) { menu.hidden = true; return; }
   if (e.key === "Escape" && picked.size && !editing) { picked.clear(); return render(); }
   if (editing || !sel || document.activeElement.matches("input, select")) return;
   const arrows = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], Tab: [e.shiftKey ? -1 : 1, 0] };
   if (arrows[e.key]) { e.preventDefault(); return move(...arrows[e.key]); }
-  if (e.key === "Enter") { e.preventDefault(); return startEdit(); }
+  if (e.key === "Enter") { e.preventDefault(); return startPick() || startEdit(); }
   if (e.key === "Delete" || e.key === "Backspace") { const b = []; setValue(b, sel.id, sel.col, ""); record(b); return render(); }
   if (e.key === "Process" || e.isComposing) return startEdit("");   // 한글 입력기: 글자는 입력칸에서 이어서 조합된다
   if (e.key.length === 1 && !mod) { e.preventDefault(); startEdit(e.key); }
@@ -468,9 +507,11 @@ menu.addEventListener("click", e => {
 });
 document.addEventListener("mousedown", e => {
   if (!menu.contains(e.target)) menu.hidden = true;
+  pickToggled = !pickEl.hidden && !!pickAnchor && pickAnchor.contains(e.target);
+  if (!pickEl.contains(e.target)) closePick();
   if (!$("filePop").contains(e.target) && e.target !== $("fileBtn")) $("filePop").hidden = true;
 });
-window.addEventListener("scroll", () => menu.hidden = true, true);
+window.addEventListener("scroll", () => { menu.hidden = true; closePick(); }, true);
 
 $("bulkCol").onchange = render;
 $("bulkApply").onclick = () => {
@@ -527,6 +568,14 @@ $("forget").onclick = async () => {
   location.reload();
 };
 $("pickOther").onclick = pickFile;
+$("fileInput").onchange = () => {
+  const file = $("fileInput").files[0];
+  $("fileInput").value = "";
+  if (!file) return;
+  sheetName = null;
+  $("filePop").hidden = true;
+  openHandle(fileOnly(file)).catch(e => toast(`파일을 열지 못했습니다: ${e.message}`, true));
+};
 $("openFile").onclick = pickFile;
 
 let toastTimer;
@@ -542,9 +591,8 @@ window.addEventListener("beforeunload", warnUnsaved);
 
 // ── 시작: 지난번 파일이 있으면 바로 열거나 「다시 열기」를 보인다 ──
 (async () => {
-  if (!("showOpenFilePicker" in window)) {
-    $("welcomeText").textContent = "이 브라우저는 컴퓨터의 파일에 바로 저장할 수 없습니다. Chrome 이나 Edge 로 열어 주세요.";
-    $("openFile").hidden = true;
+  if (!canWrite) {
+    $("welcomeText").textContent = "이 브라우저는 파일에 바로 저장하지 못해서, 저장하면 고친 엑셀 파일을 내려받습니다. 파일은 이 기기 안에서만 열립니다.";
     return;
   }
   const handle = await idb.get("handle").catch(() => null);
