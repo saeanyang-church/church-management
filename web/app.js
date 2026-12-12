@@ -7,7 +7,8 @@ const menu = $("menu");
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
 const FILTERS = ["목장", "셀", "상태"];
-const SYNC_OK = "엑셀과 같음 · 2초마다 확인";
+const SYNC_OK = "엑셀과 같음";
+const ACTIVE = "\u0000active";   // 상태 필터 「출석하는 사람」 — 출석 화면처럼 상태가 빈칸인 사람
 
 // ── 열린 파일 ──
 let fileHandle = null, loadedBytes = null, loadedVersion = "", sheetName = null, fileMissing = false, saving = false;
@@ -153,7 +154,14 @@ async function save(force = false) {
 }
 
 // ── 2초마다 파일이 바뀌었는지 본다 ──
-function setSync(cls, text) { $("sync").className = "sync " + cls; $("syncText").textContent = text; }
+// 확인할 때마다 점이 깜빡이고 마지막 확인 시각을 붙인다 — 2초마다 살아 있는지 보이게
+function setSync(cls, text) {
+  const el = $("sync");
+  el.className = "sync " + cls;
+  void el.offsetWidth;   // 같은 클래스를 다시 붙여도 깜빡임이 처음부터 돌게 한다
+  el.classList.add("checking");
+  $("syncText").textContent = `${text} · ${new Date().toTimeString().slice(0, 8)} 확인`;
+}
 function showConflict() {
   $("conflictText").textContent = `저장하지 않은 변경 ${changeCount()}건이 있습니다.`;
   $("conflict").hidden = false;
@@ -161,8 +169,6 @@ function showConflict() {
 }
 async function checkFile() {
   if (!fileHandle || saving || editing) return;
-  $("sync").classList.add("checking");
-  setTimeout(() => $("sync").classList.remove("checking"), 600);
   let file;
   try { file = await fileHandle.getFile(); } catch {
     fileMissing = true;
@@ -186,24 +192,86 @@ function changeCount() {
   return n;
 }
 
-function visibleRows() {
+// skip: 조직도 인원 수를 셀 때 목장·셀 필터는 빼고 센다
+function filteredRows(skip = []) {
   const q = $("search").value.trim();
-  let out = rows.filter(r => (!q || r.vals.some(v => v.includes(q))) && filterEls.every(f => !f.el.value || r.vals[f.c] === f.el.value));
+  return rows.filter(r => (!q || r.vals.some(v => v.includes(q))) && filterEls.every(f => skip.includes(f.name) || matchFilter(f, r)));
+}
+
+function visibleRows() {
+  let out = filteredRows();
   if (sort.col >= 0) out = [...out].sort((a, b) => a.vals[sort.col].localeCompare(b.vals[sort.col], "ko", { numeric: true }) * sort.dir);
   return out;
 }
 
+const matchFilter = (f, r) => !f.el.value || (f.el.value === ACTIVE ? !r.vals[f.c].trim() : r.vals[f.c] === f.el.value);
 const valuesOf = c => [...new Set(rows.map(r => r.vals[c]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko", { numeric: true }));
+
+// 조직도: 목장 → 셀 묶음. 누르면 목장·셀 필터를 그 값으로 맞춘다
+const filterOf = name => filterEls.find(f => f.name === name);
+function renderOrg() {
+  const org = $("org"), g = filterOf("목장"), c = filterOf("셀");
+  org.hidden = !g && !c;
+  if (org.hidden) return;
+  const roleCol = findCol("직분");
+  const leaders = (list, role) => roleCol < 0 ? "" :
+    list.filter(r => r.vals[roleCol].includes(role)).map(r => r.vals[0]).join(", ");
+  const base = filteredRows(["목장", "셀"]);
+  const groups = new Map();
+  base.forEach(r => {
+    const gk = g ? r.vals[g.c] || "목장 없음" : "";
+    if (!groups.has(gk)) groups.set(gk, new Map());
+    const cells = groups.get(gk), ck = c ? r.vals[c.c] || "셀 없음" : "";
+    cells.set(ck, [...(cells.get(ck) || []), r]);
+  });
+  const cmp = (a, b) => a.localeCompare(b, "ko", { numeric: true });
+  const gv = g ? g.el.value : "", cv = c ? c.el.value : "";
+  const item = (cls, label, list, role, data, on) => {
+    const b = document.createElement("button");
+    b.className = cls + (on ? " on" : "");
+    Object.assign(b.dataset, data);
+    const name = document.createElement("span");
+    name.textContent = label;
+    const n = document.createElement("span");
+    n.className = "n";
+    n.textContent = list.length;
+    b.append(name, n);
+    const who = role && leaders(list, role);
+    if (who) { const w = document.createElement("small"); w.textContent = who; b.append(w); }
+    return b;
+  };
+  const nodes = [item("all", "전체", base, "", { g: "", c: "" }, !gv && !cv)];
+  [...groups.keys()].sort(cmp).forEach(gk => {
+    const cells = groups.get(gk), all = [...cells.values()].flat();
+    const gval = gk === "목장 없음" ? "" : gk;
+    if (g) nodes.push(item("group", gk, all, "목자", { g: gval, c: "" }, gv === gval && !cv));
+    if (c) [...cells.keys()].sort(cmp).forEach(ck => {
+      const cval = ck === "셀 없음" ? "" : ck;
+      nodes.push(item(g ? "cell" : "group", ck, cells.get(ck), "리더", { g: gval, c: cval }, !!cv && cv === cval && gv === gval));
+    });
+  });
+  org.replaceChildren(...nodes);
+}
+$("org").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const g = filterOf("목장"), c = filterOf("셀");
+  if (g) g.el.value = b.dataset.g;
+  if (c) c.el.value = b.dataset.c;
+  render();
+});
 
 function render() {
   filterEls.forEach(f => {
     const cur = f.keep ?? f.el.value, vals = valuesOf(f.c);
     f.keep = undefined;
     f.el.length = 1;
+    if (f.c === statusCol) f.el.add(new Option("출석하는 사람", ACTIVE));
     vals.forEach(v => f.el.add(new Option(v, v)));
-    f.el.value = vals.includes(cur) ? cur : "";
+    f.el.value = vals.includes(cur) || (cur === ACTIVE && f.c === statusCol) ? cur : "";
     f.el.classList.toggle("on", !!f.el.value);
   });
+  renderOrg();
   const vis = visibleRows();
   const allPicked = vis.length > 0 && vis.every(r => picked.has(r.id));
   const span = headers.length + 1;
