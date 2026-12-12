@@ -41,10 +41,12 @@ select.field.on { border-color: var(--green); color: var(--green-d); font-weight
 .filebar .link:hover { background: #eef1ee; }
 .sync { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
 .sync .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
-.sync.checking .dot { animation: blink .6s; }
+.sync .dot { flex: none; }
+.sync.checking .dot { animation: ping .9s ease-out; }
+#syncText { font-variant-numeric: tabular-nums; }
 .sync.warn { color: #b26a00; } .sync.warn .dot { background: #f5a623; }
 .sync.err { color: #d32f2f; } .sync.err .dot { background: #d32f2f; }
-@keyframes blink { 50% { opacity: .2; } }
+@keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(76,175,80,.6); } 100% { box-shadow: 0 0 0 7px rgba(76,175,80,0); } }
 .filepop { position: absolute; top: calc(100% + 6px); left: 24px; z-index: 5; width: min(420px, calc(100% - 48px)); padding: 12px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.12); font-size: 13px; }
 .filepop .title { font-weight: 600; margin: 4px 4px 8px; }
 .filepop .note { color: var(--muted); margin: 8px 4px 4px; line-height: 1.5; }
@@ -74,12 +76,30 @@ input.value { width: 140px; }
 
 /* 필터 줄 */
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 24px 16px; border-bottom: 1px solid var(--line); }
+#filters { display: inline-flex; flex-wrap: wrap; gap: 8px; }
 .search { position: relative; flex: 1; min-width: 200px; max-width: 320px; }
 .search svg { position: absolute; left: 10px; top: 10px; width: 16px; height: 16px; color: var(--muted); }
 .search input { width: 100%; padding-left: 32px; }
 
 /* 표 */
-.grid-wrap { overflow: auto; max-height: calc(100vh - 260px); }
+/* 조직도 + 표 */
+.body { display: flex; }
+.body .grid-wrap { flex: 1; min-width: 0; }
+.org { flex: none; width: 200px; max-height: calc(100vh - 260px); overflow-y: auto; padding: 8px; border-right: 1px solid var(--line); background: #fafbfc; }
+.org button { display: grid; grid-template-columns: 1fr auto; width: 100%; padding: 7px 10px; border: none; border-radius: 6px; background: none; font: inherit; font-size: 14px; text-align: left; color: var(--text); cursor: pointer; }
+.org button:hover { background: #f0f2f4; }
+.org button.on { background: var(--green-l); color: var(--green-d); font-weight: 600; }
+.org button .n { color: var(--muted); font-size: 12px; font-weight: 400; }
+.org button small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.org .group { font-weight: 600; margin-top: 6px; }
+.org .cell { padding-left: 22px; }
+
+/* 스크롤바는 처음부터 보이게 둔다(macOS 의 숨는 스크롤바 대신) */
+.grid-wrap { overflow-x: auto; overflow-y: scroll; max-height: calc(100vh - 260px); }
+.grid-wrap::-webkit-scrollbar { width: 12px; height: 12px; }
+.grid-wrap::-webkit-scrollbar-track { background: #f4f5f6; }
+.grid-wrap::-webkit-scrollbar-thumb { background: #c4c8cd; border-radius: 6px; border: 3px solid #f4f5f6; }
+.grid-wrap::-webkit-scrollbar-thumb:hover { background: #a9aeb5; }
 table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 14px; }
 th, td { height: 38px; white-space: nowrap; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
 th:last-child, td:last-child { border-right: none; }

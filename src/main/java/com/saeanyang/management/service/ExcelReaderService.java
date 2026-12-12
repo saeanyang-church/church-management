@@ -518,6 +518,16 @@ public class ExcelReaderService {
         return value;
 
       case NUMERIC:
+        // 19961013 처럼 연월일 8자리 숫자로 저장된 경우 — 날짜 일련번호로 읽으면 엉뚱한 날이 된다
+        double raw = cell.getNumericCellValue();
+        if (raw >= 19000101 && raw <= 21001231 && raw == Math.floor(raw)) {
+          int ymd = (int) raw;
+          int month = ymd / 100 % 100;
+          int day = ymd % 100;
+          if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+            return month + "." + day;
+          }
+        }
         // 엑셀 날짜 시리얼 번호로 저장된 경우 (예: 45996)
         try {
           java.util.Date date = cell.getDateCellValue();

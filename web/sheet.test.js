@@ -76,6 +76,29 @@ test("행을 지우고 끼워 넣으면 아래 행이 따라 움직인다", asyn
   assert.equal(w2.getCell("A5").value, null, "지운 만큼 끝 행이 비워진다");
 });
 
+test("칸 종류별로 화면 글자와 엑셀 값을 오간다", () => {
+  const { displayText, toValue, columnKind } = require("./sheet.js");
+  assert.equal(columnKind("생년월일"), "date");
+  assert.equal(columnKind("행삶"), "mark");
+  assert.equal(columnKind("이름"), null);
+  // [칸 종류, 엑셀 값, 화면 글자, 새로 입력한 글자, 다시 쓸 값]
+  const cases = [
+    ["date", 45983, "2025-11-22", "2025-11-23", 45984],            // 날짜 일련번호는 일련번호로
+    ["date", 19961013, "1996-10-13", "1996.10.14", 19961014],       // 19961013 꼴은 그 꼴로
+    ["date", new Date(Date.UTC(1995, 2, 14)), "1995-03-14", "1995-03-15", new Date(Date.UTC(1995, 2, 15))],
+    ["date", "2000.1.15", "2000.1.15", "2000.1.16", "2000.1.16"],   // 글자는 글자로
+    ["mark", 1, "◯", "△", 0],
+    ["mark", 0, "△", "o", 1],
+    ["mark", "1", "◯", "완료", "1"],                                  // 글자 1 은 글자로
+    ["mark", null, "", "◯", 1],
+    [null, 1, "1", "2", 2],
+  ];
+  for (const [kind, value, shown, typed, written] of cases) {
+    assert.equal(displayText(value, kind), shown, `${kind} ${value} 보이기`);
+    assert.deepEqual(toValue(typed, value, kind), written, `${kind} ${value} ← ${typed}`);
+  }
+});
+
 test("셀 값 종류별 글자", () => {
   assert.equal(cellText({ richText: [{ text: "가" }, { text: "나" }] }), "가나");
   assert.equal(cellText({ text: "링크", hyperlink: "x" }), "링크");

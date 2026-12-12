@@ -101,6 +101,23 @@ class ExcelReaderServiceTests {
     });
   }
 
+  @Test
+  void numeric_birthdays_read_as_month_and_day() throws IOException {
+    // 인원 관리 페이지(web/sheet.js)도 같은 두 형식을 같은 날짜로 보여 준다
+    try (Workbook workbook = workbook()) {
+      Row member = workbook.getSheet("26년명단").getRow(1);
+      member.getCell(4).setCellValue(19961013);
+      assertThat(excelReaderService.readAttendanceData(workbook, YearMonth.of(2026, 8)))
+          .singleElement()
+          .satisfies(group -> assertThat(group.getMembers().get(0).getBirthday()).isEqualTo("10.13"));
+
+      member.getCell(4).setCellValue(45983); // 엑셀 날짜 일련번호 = 2025-11-22
+      assertThat(excelReaderService.readAttendanceData(workbook, YearMonth.of(2026, 8)))
+          .singleElement()
+          .satisfies(group -> assertThat(group.getMembers().get(0).getBirthday()).isEqualTo("11.22"));
+    }
+  }
+
   private Workbook workbook() throws IOException {
     return WorkbookFactory.create(new ByteArrayInputStream(workbookBytes));
   }

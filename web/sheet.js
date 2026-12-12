@@ -22,6 +22,55 @@
     return String(value);
   }
 
+  // 열 이름으로 정하는 칸 종류 — 화면 글자와 엑셀 값 사이를 이 종류대로 바꾼다
+  const KINDS = [
+    { kind: "date", test: h => /생일|생년월일/.test(h) },
+    { kind: "mark", test: h => /행삶|양육/.test(h) },   // 출석 화면과 같이 1 = ◯, 0 = △
+  ];
+  const columnKind = header => (KINDS.find(k => k.test(header)) || {}).kind || null;
+
+  const DAY = 86400000, EXCEL_EPOCH = Date.UTC(1899, 11, 30);
+  const ymd = d => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+  const isSerial = n => Number.isInteger(n) && n > 0 && n < 100000;           // 엑셀 날짜 일련번호
+  const isYmdNumber = n => Number.isInteger(n) && n >= 19000101 && n <= 21001231; // 19961013 꼴
+
+  /** 셀 값을 칸 종류에 맞는 화면 글자로 바꾼다. */
+  function displayText(value, kind) {
+    if (value && typeof value === "object" && "result" in value) value = value.result;
+    if (kind === "date" && typeof value === "number") {
+      if (isSerial(value)) return ymd(new Date(EXCEL_EPOCH + value * DAY));
+      if (isYmdNumber(value)) return String(value).replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3");
+    }
+    if (kind === "mark") {
+      const t = cellText(value).trim();
+      if (t === "1") return "◯";
+      if (t === "0") return "△";
+    }
+    return cellText(value);
+  }
+
+  /** 화면 글자를 원래 셀 형식에 맞는 엑셀 값으로 되돌린다. */
+  function toValue(text, original, kind) {
+    if (text === "") return null;
+    if (original && typeof original === "object" && "result" in original) original = original.result;
+    if (kind === "date") {
+      const m = text.trim().match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})$/);
+      if (m) {
+        const t = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+        if (original instanceof Date) return new Date(t);
+        if (typeof original === "number" && isYmdNumber(original)) return +m[1] * 10000 + +m[2] * 100 + +m[3];
+        if (typeof original === "number") return Math.round((t - EXCEL_EPOCH) / DAY);
+      }
+    }
+    if (kind === "mark") {
+      const t = text.trim();
+      const n = /^(◯|○|O|o|1|완료)$/.test(t) ? 1 : /^(△|0|진행중)$/.test(t) ? 0 : null;
+      if (n != null) return typeof original === "string" ? String(n) : n;
+    }
+    if (typeof original === "number" && /^-?\d+(\.\d+)?$/.test(text)) return Number(text);
+    return text;
+  }
+
   /** 「26년명단」처럼 이름이 「명단」으로 끝나는 시트 목록과, 올해 시트(없으면 첫 시트)를 돌려준다. */
   function rosterSheets(workbook, year) {
     const all = workbook.worksheets.map(ws => ws.name);
@@ -38,21 +87,15 @@
     const headers = [];
     for (let c = 1; c <= headRow.cellCount; c++) headers.push(cellText(headRow.getCell(c).value).trim());
     while (headers.length && !headers[headers.length - 1]) headers.pop();
+    const kinds = headers.map(columnKind);
 
     const rows = [];
     for (let r = 2; r <= ws.rowCount; r++) {
       const row = ws.getRow(r);
-      rows.push({ src: r, vals: headers.map((_, i) => cellText(row.getCell(i + 1).value)) });
+      rows.push({ src: r, vals: headers.map((_, i) => displayText(row.getCell(i + 1).value, kinds[i])) });
     }
     while (rows.length && rows[rows.length - 1].vals.every(v => !v.trim())) rows.pop();
     return { headers, rows };
-  }
-
-  /** 새 글자를 원래 셀 종류에 맞춰 값으로 바꾼다 — 숫자였던 칸에 숫자를 넣으면 숫자로 둔다. */
-  function toValue(text, original) {
-    if (text === "") return null;
-    if (typeof original === "number" && /^-?\d+(\.\d+)?$/.test(text)) return Number(text);
-    return text;
   }
 
   /**
@@ -63,6 +106,7 @@
     const { headers, rows } = table;
     const oldEnd = readTable(ws).rows.length + 1;
     const colCount = Math.max(headers.length, ws.columnCount);
+    const kinds = headers.map(columnKind);
 
     const snap = new Map();
     for (let r = 2; r <= oldEnd; r++) {
@@ -95,7 +139,8 @@
         }
         if (c <= headers.length) {
           const text = item.vals[c - 1] ?? "";
-          if (text !== cellText(orig ? orig.value : null)) cell.value = toValue(text, orig && orig.value);
+          const kind = kinds[c - 1];
+          if (text !== displayText(orig ? orig.value : null, kind)) cell.value = toValue(text, orig && orig.value, kind);
         }
       }
     });
@@ -104,7 +149,7 @@
     if (oldEnd > newEnd) ws.spliceRows(newEnd + 1, oldEnd - newEnd);
   }
 
-  const api = { cellText, rosterSheets, readTable, writeTable };
+  const api = { cellText, displayText, toValue, columnKind, rosterSheets, readTable, writeTable };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.RosterSheet = api;
 })(this);
