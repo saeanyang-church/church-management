@@ -43,3 +43,16 @@ out/
 
 # Claude Code (개인 로컬 설정 — 커밋하지 않음)
 .claude/settings.local.json
+
+### web ###
+web/node_modules/
+
+### 명단 스프레드시트 (개인정보 — 공개 저장소에 올리지 않음) ###
+*.xlsx
+*.xlsm
+*.xlsb
+*.xls
+*.ods
+*.numbers
+*.csv
+*.tsv

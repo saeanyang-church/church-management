@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- 명단은 이 브라우저 안에서만 다룬다: 외부 접속(connect-src)과 폼 전송을 모두 막는다 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'" />
+<meta name="referrer" content="no-referrer" />
+<meta name="robots" content="noindex" />
+<title>인원 관리</title>
+<link rel="icon" href="data:," />
+<link rel="stylesheet" href="roster.css" />
+</head>
+<body>
+<div class="page">
+  <div class="card">
+
+    <!-- 처음 화면: 파일 열기 / 지난 파일 다시 열기 / 지원 안 되는 브라우저 -->
+    <div class="welcome" id="welcome">
+      <svg class="fico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 12l4 5M13 12l-4 5"/></svg>
+      <h1>인원 관리</h1>
+      <p id="welcomeText">명단 엑셀 파일을 열면 바로 고칠 수 있습니다.<br>파일은 이 컴퓨터 안에서만 열리고 인터넷으로 보내지 않습니다.</p>
+      <button class="btn primary big" id="reopen" hidden></button>
+      <button class="btn big" id="openFile">엑셀 파일 열기</button>
+    </div>
+
+    <div id="main" hidden>
+      <div class="filebar">
+        <svg class="fico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 12l4 5M13 12l-4 5"/></svg>
+        <span class="fname" id="fname"></span>
+        <button class="link" id="fileBtn">변경</button>
+        <span class="grow"></span>
+        <span class="sync" id="sync"><span class="dot"></span><span id="syncText"></span></span>
+        <div class="filepop" id="filePop" hidden>
+          <div class="title">엑셀 파일</div>
+          <button class="btn" id="pickOther">다른 파일 열기</button>
+          <p class="note">파일 위치는 이 브라우저가 기억합니다. 다른 컴퓨터나 다른 브라우저에서는 다시 열어야 합니다.</p>
+          <hr>
+          <div class="title">저장 전 백업 (최근 5개)</div>
+          <ul id="backups"></ul>
+          <hr>
+          <button class="btn danger" id="forget">이 브라우저에서 백업·파일 기억 지우기</button>
+          <p class="note">여럿이 쓰는 컴퓨터라면 다 쓴 뒤 지워 주세요. 엑셀 파일 자체는 지워지지 않습니다.</p>
+        </div>
+      </div>
+
+      <div class="conflict" id="conflict" hidden>
+        <b>엑셀 파일이 다른 곳에서 바뀌었습니다.</b>
+        <span id="conflictText"></span>
+        <span class="grow"></span>
+        <button class="btn" id="takeFile">엑셀 내용 불러오기</button>
+        <button class="btn primary" id="keepMine">내 변경으로 저장</button>
+      </div>
+
+      <div class="head">
+        <h1>인원 관리</h1>
+        <select class="field" id="sheet" title="시트"></select>
+        <span class="count" id="count"></span>
+        <span class="grow"><span class="selbar" id="selBar" hidden>
+          <span class="picked" id="picked"></span>
+          <select class="field" id="bulkCol"></select>
+          <input class="field value" id="bulkVal" list="bulkList" placeholder="바꿀 값" />
+          <datalist id="bulkList"></datalist>
+          <button class="btn" id="bulkApply">바꾸기</button>
+          <button class="btn danger" id="bulkDelete">삭제</button>
+          <button class="btn icon" id="clearPick" title="선택 해제 (Esc)" aria-label="선택 해제">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </span></span>
+        <span class="icons">
+          <button class="btn icon" id="addRow" title="사람 추가" aria-label="사람 추가">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <button class="btn icon" id="undo" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>
+          </button>
+          <button class="btn icon" id="redo" title="다시 실행 (Ctrl+Y · Ctrl+Shift+Z)" aria-label="다시 실행" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg>
+          </button>
+        </span>
+        <button class="btn primary" id="save" title="저장 (Ctrl+S)" disabled>저장<span class="badge" id="badge" hidden></span></button>
+      </div>
+
+      <div class="bar">
+        <label class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input class="field" type="search" id="search" placeholder="검색" />
+        </label>
+        <span id="filters"></span>
+      </div>
+
+      <div class="grid-wrap"><table id="grid"></table></div>
+    </div>
+  </div>
+</div>
+
+<div class="menu" id="menu" hidden>
+  <button data-act="above">위에 사람 추가</button>
+  <button data-act="below">아래에 사람 추가</button>
+  <hr>
+  <button data-act="delete" class="danger" id="menuDelete">삭제</button>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" integrity="sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz" crossorigin="anonymous"></script>
+<script src="sheet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

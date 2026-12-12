@@ -1,0 +1,10 @@
+{
+  "name": "roster-web",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "exceljs": "4.4.0"
+  }
+}
