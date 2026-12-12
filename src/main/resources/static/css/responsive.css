@@ -1,0 +1,14 @@
+/* 주보·출석·대표기도 화면 공용 — 창이 좁으면 위 도구 줄을 여러 줄로 접는다. 종이 크기는 js/zoom.js 가 맞춘다 */
+@media (max-width: 1100px) {
+  .header-nav { display: flex !important; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 0 8px 8px !important; }
+  .nav-left { flex: 1 0 100%; overflow-x: auto; }
+  .nav-tab { padding: 12px 14px !important; font-size: 15px !important; white-space: nowrap; }
+  .date-nav, .zoom-control-inline, .month-filter-form { flex-wrap: wrap !important; gap: 6px; min-width: 0 !important; max-width: 100%; flex-shrink: 1 !important; padding-right: 0 !important; }
+  .workspace { padding: 8px !important; gap: 12px !important; }
+}
+@media (max-width: 600px) {
+  .zoom-control-inline input[type="range"] { width: 72px; }
+}
+@media print {
+  .zoomable { zoom: 1 !important; }
+}
