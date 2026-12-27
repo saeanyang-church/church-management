@@ -28,6 +28,10 @@ async function roundTrip(wb) {
 test("명단 시트를 표로 읽는다", async () => {
   const wb = await sampleBook();
   assert.deepEqual(rosterSheets(wb, 2026), { names: ["26년명단"], defaultName: "26년명단" });
+  // 「…명단」 시트가 없으면 모든 시트가 후보 — 주보설정·대표기도설정은 빼고
+  const plain = new ExcelJS.Workbook();
+  ["Sheet1", "주보설정", "대표기도설정"].forEach(n => plain.addWorksheet(n));
+  assert.deepEqual(rosterSheets(plain, 2026), { names: ["Sheet1"], defaultName: "Sheet1" });
   const t = readTable(wb.getWorksheet("26년명단"));
   assert.deepEqual(t.headers, ["이름", "셀", "생일", "번호", "합계"]);
   assert.deepEqual(t.rows.map(r => r.vals), [

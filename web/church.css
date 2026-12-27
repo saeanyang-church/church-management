@@ -1,0 +1,159 @@
+/* 탭 줄 · 화면 도구 줄 · ⚙ 설정 패널 · 인쇄. 색·모서리·간격은 roster.css 와 같게. 종이 안쪽은 bulletin/attendance/prayer.css(원래 화면 그대로) */
+/* 네 탭이 같은 폭 — 탭을 바꿔도 위 줄이 움직이지 않는다 */
+.shell { max-width: 1400px; margin: 12px auto; }
+
+/* 종이 화면은 원래 주보 앱 기본값으로 — roster.css 의 글자색·box-sizing 이 섞이지 않게 (:where 는 우선순위 0 이라 원래 CSS 규칙이 이긴다) */
+#view-bulletin, #view-attendance, #view-prayer { color: #000; }
+:where(#view-bulletin, #view-attendance, #view-prayer) * { box-sizing: content-box; }
+
+/* 위 탭 줄: 인원 관리 │ 주보 │ 연락처 및 출석현황 │ 대표기도 */
+.views { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 24px; border-bottom: 1px solid var(--line); }
+.vtabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 10px; background: #f1f3f4; }
+.vtabs button { height: 34px; padding: 0 16px; border: none; border-radius: 8px; background: none; font: inherit; font-size: 15px; font-weight: 600; color: #666; cursor: pointer; white-space: nowrap; transition: background-color .1s; }
+.vtabs button:hover:not(.on) { background: #e8eaeb; }
+.vtabs button.on { background: #fff; color: var(--green-d); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+#setBtn[aria-expanded="true"] { border-color: var(--green); color: var(--green-d); }
+
+/* 화면 도구는 탭 줄 안(#vslot)에 들어온다 — 위 영역 한 줄 */
+.vslot { display: inline-flex; flex: 1 1 auto; align-items: center; flex-wrap: wrap; gap: 8px; }
+.vslot:not(:empty) + .grow { display: none; }   /* 도구가 있으면 그 안의 .grow 가 확대·인쇄를 설정 옆까지 민다 */
+.vslot .grow { flex: 1; }
+.vslot .zoom input[type=range] { width: 90px; }
+.filebar { padding-top: 6px; padding-bottom: 6px; }
+/* 화면마다 위 도구 줄: ‹ 1 / 2 › · 날짜·달·연도 · 확대·축소 · 인쇄 */
+.vbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 24px; background: #fff; border-bottom: 1px solid var(--line); }
+.pager, .zoom { display: inline-flex; align-items: center; gap: 6px; }
+.pager .pg { min-width: 52px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pager .btn, .zoom .btn { font-size: 18px; }
+.zoom input[type=range] { width: 110px; accent-color: var(--green); }
+.vslot .yr { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.vslot .yr .field { width: 96px; }
+.paper-empty { margin: 40px 0; color: var(--muted); text-align: center; }
+@media screen {
+  #view-attendance { padding: 16px 0 24px; display: flow-root; }
+  #view-prayer .workspace { padding: 16px 24px 24px; }
+  #view-prayer .master-sheet { margin-bottom: 0; }  /* 종이 아래 회색 여백 — 여백이 카드 밖으로 새지 않게 */
+  #view-bulletin .workspace { padding: 16px 24px 24px; overflow: hidden; }
+  #view-bulletin .page-stack { flex: 0 0 auto; }  /* 원래 CSS 의 flex 기준 297mm 가 세로 배치에서 높이로 먹혀 아래가 비었다 */
+  #view-bulletin .page { box-shadow: 0 1px 3px rgba(0,0,0,.08), 0 4px 16px rgba(0,0,0,.06); border-radius: 4px; }
+}
+
+/* 쪽 넘김: 넘기는 방향에서 종이가 밀려 들어온다 */
+.turn-next { animation: turnNext .25s ease-out; }
+.turn-prev { animation: turnPrev .25s ease-out; }
+@keyframes turnNext { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+@keyframes turnPrev { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: none; } }
+
+/* 주보 그림 자리 (아직 그림이 없을 때) */
+.img-empty { display: block; max-width: 100%; height: 120px; margin: 0 auto; border: 2px dashed #cfd3d8; border-radius: 12px; background: #fafbfa; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
+.img-empty:hover { border-color: var(--green); color: var(--green-d); }
+#view-bulletin [data-goto] { cursor: pointer; }
+
+/* ⚙ 설정 패널: 오른쪽에 열린다. 고치면 바로 화면에 보인다 */
+.setpanel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 20; width: min(380px, 100%); display: flex; flex-direction: column; background: #fff; border-left: 1px solid var(--line); box-shadow: -6px 0 20px rgba(0,0,0,.1); }
+.sethead { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); font-size: 16px; }
+.setbody { flex: 1; overflow: auto; padding: 8px 16px 24px; }
+.setbody h4 { margin: 18px 0 8px; font-size: 13px; color: var(--green-d); }
+.setbody .note { color: var(--muted); font-size: 13px; line-height: 1.6; }
+.sf { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 13px; }
+.sf > span { color: var(--muted); }
+.sf textarea.field { height: auto; min-height: 36px; padding: 8px 10px; resize: vertical; line-height: 1.4; }
+.sf.inline { flex-direction: row; align-items: center; gap: 8px; }
+.sf.inline > span { width: 36px; flex: none; }
+.sf.inline .field { flex: 1; min-width: 0; }
+.sfrow { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 6px; font-size: 13px; }
+.sfrow .sf { flex: 1; margin: 0; }
+.sfrow .field { min-width: 0; }
+.sfrow .field[type=date] { width: 140px; flex: none; }
+.sfrow > .field:not([type=date]) { flex: 1; }
+.sfrow > .grow { align-self: center; }
+.imgrow { display: flex; gap: 6px; }
+/* ⚙ 설정의 일러스트 여러 장 미리보기 — 그림마다 × 로 뺀다 */
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; margin: 4px 0 6px; }
+.thumbs figure { position: relative; margin: 0; aspect-ratio: 1; border: 1px solid var(--line, #ddd); border-radius: 6px; overflow: hidden; background: #fafafa; }
+.thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumbs .btn.icon { position: absolute; top: 2px; right: 2px; min-width: 0; width: 22px; height: 22px; padding: 0; line-height: 20px; }
+.sf input[type=range] { accent-color: var(--green); }
+
+@media (min-width: 721px) { body.panel-open .shell { margin-right: 380px; } }
+@media (max-width: 720px) {
+  .views, .vbar { padding: 8px 12px; }
+  .vtabs { flex: 1 0 100%; }
+  .vslot { flex: 1 0 100%; }
+  .vtabs button { flex: 1; padding: 0 10px; font-size: 14px; }
+  .views > .grow { display: none; }
+  #setBtn, #save { flex: 1; justify-content: center; }
+  /* 좁은 창: 세 화면 모두 같은 세 줄 — ① 기간·쪽 ② 확대·인쇄 ③ 설정·저장 */
+  .vslot .grow { display: block; flex: 1 0 100%; height: 0; margin-top: -8px; }   /* 줄 바꿈 자리 (빈 줄의 간격 8px 는 뺀다) */
+  .vslot > .field, .vslot .yr { flex: 1; min-width: 0; }
+  .vslot .yr .field { flex: 1; width: auto; min-width: 0; }
+  .vslot .zoom { flex: 1; min-width: 0; }
+  .vslot .zoom input[type=range] { flex: 1; width: auto; min-width: 0; }
+  .vslot [data-print] { flex: 0 0 88px; justify-content: center; }
+}
+
+/* 인쇄: 지금 탭의 종이만. 주보는 A4 가로, 출석·대표기도는 A4 세로 */
+@page landscape { size: A4 landscape; margin: 0; }
+@page portrait { size: A4 portrait; margin: 0; }
+@media print {
+  body { background: #fff; }
+  .filebar, .views, .conflict, .vbar, .setpanel, .toast, .menu, .pick, .img-empty, #view-prayer .panel-dock { display: none !important; }
+  .shell { max-width: none; margin: 0; padding: 0; }
+  .card { border-radius: 0; box-shadow: none; overflow: visible; }
+  #view-bulletin { page: landscape; }
+  #view-attendance { page: portrait; }
+  #view-prayer { page: portrait; padding: 10mm; }
+  #view-bulletin .page-stack, #view-attendance .attendance-container { zoom: 1 !important; }
+  .turn-next, .turn-prev { animation: none; }
+}
+
+/* 인원 관리: 시트·검색·필터·추가 버튼을 한 줄에 (탭 줄에 「인원 관리」가 있어 제목은 뺐다) */
+#view-roster .head { flex-wrap: wrap; gap: 8px 10px; padding: 12px 24px; border-bottom: 1px solid var(--line); }
+#view-roster .head .bar { display: inline-flex; flex-wrap: wrap; padding: 0; border: none; }
+#view-roster .head .bar[hidden], #view-roster .head .search[hidden] { display: none; }
+#view-roster .head .search { width: 200px; min-width: 140px; flex: 0 1 200px; }
+#view-roster .head .grow { flex: 1; }
+@media (max-width: 720px) {
+  #view-roster .head { padding: 8px 12px; }
+  #view-roster .head .bar { flex: 1 0 100%; }
+  #view-roster .head .search { flex: 1 0 100%; width: auto; }
+}
+
+/* 폰: 주보를 반 접은 한 면(A5 세로)씩 — 인쇄는 그대로 A4 가로 */
+@media screen {
+  #view-bulletin .page.half { width: 148.5mm; }
+  #view-bulletin .page.half .left, #view-bulletin .page.half .right { width: 100%; }
+  #view-bulletin .page.half-0 .right, #view-bulletin .page.half-1 .left { display: none; }
+}
+
+
+/* 설정 패널 안 대표기도 사용 안내 */
+.setbody .side-guide-list { list-style: none; margin: 0 0 8px; padding: 0; font-size: 13px; line-height: 1.6; color: #444; }
+.setbody .side-guide-list li { margin-bottom: 8px; }
+.setbody .side-guide-list strong { display: block; color: var(--text); }
+.setbody .side-guide-order { font-size: 13px; line-height: 1.7; color: var(--muted); margin: 0 0 8px; }
+.setbody .side-guide-order strong { display: block; color: var(--text); }
+
+/* 대표기도·출석: 누르면 바로 고칠 수 있는 칸임을 보이게 */
+@media screen {
+  #view-prayer .cell-prayer[data-date], #view-prayer .cell-offering[data-month], #view-attendance .att-edit { cursor: text; transition: background-color .1s; }
+  #view-attendance .att-edit[data-f="행삶"], #view-attendance .att-edit[data-f="양육"] { cursor: pointer; }
+  #view-prayer .cell-prayer[data-date]:hover, #view-prayer .cell-offering[data-month]:hover, #view-attendance .att-edit:hover { background: #f1f8f1 !important; }
+  /* 고치는 칸: 표 칸 안에 꼭 맞게 겹친다 — 줄 높이·글자 자리가 그대로이고 칸 밖으로 나가지 않는다 */
+  /* 엑셀처럼: 고치는 칸은 칸 테두리 자리에 초록 선만 두껍게, 안쪽은 칸 그대로 */
+  #view-prayer td.cell-prayer:has(> .prayer-edit-input), #view-prayer td.cell-offering:has(> .prayer-edit-input), #view-attendance td.att-edit:has(> .prayer-edit-input) {
+    position: relative; background: #fff !important; outline: 2px solid var(--green); outline-offset: -1px; z-index: 1;
+  }
+  #view-prayer .prayer-edit-input, #view-attendance .prayer-edit-input {
+    /* 입력 줄 하나를 칸 세로 가운데에 — 비어 있어도 깜빡이는 자리가 가운데 (테두리는 칸 outline 이 맡는다) */
+    position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); display: block; text-align: center;
+    min-height: 1.3em; line-height: 1.3; padding: 0 4px; margin: 0; border: none; border-radius: 0; background: transparent; box-shadow: none;
+    font: inherit; white-space: nowrap; overflow: hidden; outline: none; cursor: text;
+  }
+}
+
+/* 출석표 빈 줄: 이름 칸에 마우스를 올리면 적을 수 있다고 알린다 (인쇄에는 안 나온다) */
+@media screen {
+  #view-attendance .att-new:empty:hover::after { content: "＋ 이름"; color: var(--muted); font-size: 12px; }
+}
+@media print { #view-attendance .att-extra { display: none; } }   /* 8줄을 넘는 셀에 붙인 화면용 빈 줄 — 인쇄 쪽수는 원래대로 */

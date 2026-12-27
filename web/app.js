@@ -23,7 +23,8 @@ const versionOf = file => `${file.lastModified}-${file.size}`;
 // 폰 브라우저처럼 파일에 바로 쓰지 못하는 곳: 골라서 열고, 저장하면 고친 파일을 내려받는다
 const canWrite = "showOpenFilePicker" in window;
 const fileOnly = file => ({ name: file.name, getFile: async () => file });
-const findCol = name => { const i = headers.indexOf(name); return i >= 0 ? i : headers.findIndex(h => h.includes(name)); };
+const findCol = name => Church.colOf(headers, name);   // 열 고르기 규칙은 church.js 한 곳(주보·출석표와 같은 열)
+const nameOf = r => r.vals[Math.max(findCol("이름"), 0)];   // 「이름」 칸이 없으면 첫 칸
 
 // ── 이 브라우저 안 저장소: 파일 위치(handle)와 저장 전 백업 ──
 const idb = (() => {
@@ -68,6 +69,7 @@ async function openHandle(handle) {
   const { names, defaultName } = RosterSheet.rosterSheets(wb, new Date().getFullYear());
   if (!names.includes(sheetName)) sheetName = defaultName;
   const table = RosterSheet.readTable(wb.getWorksheet(sheetName));
+  churchLoad(wb);   // 주보설정·대표기도설정 시트 (church-ui.js)
 
   fileHandle = handle;
   loadedBytes = bytes;
@@ -144,7 +146,9 @@ async function save(force = false) {
       headers,
       rows: rows.map(r => ({ src: r.added ? null : r.src, vals: r.vals })),
     });
-    const out = await wb.xlsx.writeBuffer();
+    churchWrite(wb);   // 바뀐 설정 시트만 다시 쓴다
+    // 압축하지 않고 묶는다 — 그림은 이미 압축돼 있어 크기는 거의 같고, 다시 압축하느라 화면이 1초 멈추지 않는다
+    const out = await wb.xlsx.writeBuffer({ zip: { compression: "STORE" } });
     if (fileHandle.createWritable) {
       const w = await fileHandle.createWritable();
       await w.write(out);
@@ -179,7 +183,7 @@ function showConflict() {
   setSync("warn", "엑셀 파일이 바뀜");
 }
 async function checkFile() {
-  if (!fileHandle || !fileHandle.createWritable || saving || editing || !pickEl.hidden) return;
+  if (!fileHandle || !fileHandle.createWritable || saving || editing || editingText() || !pickEl.hidden) return;   // 고치는 중에는 다시 불러오지 않는다
   let file;
   try { file = await fileHandle.getFile(); } catch {
     fileMissing = true;
@@ -200,7 +204,7 @@ setInterval(checkFile, 2000);
 function changeCount() {
   let n = deleted;
   rows.forEach(r => { n += r.added ? 1 : r.vals.filter((v, c) => v !== r.orig[c]).length; });
-  return n;
+  return n + churchChanges();
 }
 
 function filteredRows() {
@@ -312,11 +316,8 @@ function render() {
   if (headers.length) html += `<tr class="addline" data-addend><td colspan="${span}">${PLUS}사람 추가</td></tr>`;
   grid.innerHTML = html + "</tbody>";
 
-  const n = changeCount();
+  updateSaveButton();
   $("count").textContent = vis.length === rows.length ? `${rows.length}명` : `${vis.length} / ${rows.length}명`;
-  $("save").disabled = !n || fileMissing;
-  $("badge").hidden = !n;
-  $("badge").textContent = n;
   $("undo").disabled = !undoStack.length;
   $("redo").disabled = !redoStack.length;
   $("addRow").disabled = !headers.length;
@@ -325,13 +326,21 @@ function render() {
   $("bulkList").replaceChildren(...valuesOf(+$("bulkCol").value).map(v => new Option(v)));
 
   const org = tab === "org";
-  $("bar").hidden = $("gridWrap").hidden = org;
-  $("board").hidden = $("offWrap").hidden = !org;
+  $("bar").hidden = $("searchWrap").hidden = $("gridWrap").hidden = org;
+  $("board").hidden = $("addMok").hidden = !org;
+  fitRoster();
   if (org) {
     $("selBar").hidden = true;
     $("count").textContent = `${rows.length}명`;
     renderBoard();
   }
+  renderChurch();   // 다른 탭은 저장 전에도 지금 명단으로 다시 만든다
+}
+function updateSaveButton() {
+  const n = changeCount();
+  $("save").disabled = !n || fileMissing;
+  $("badge").hidden = !n;
+  $("badge").textContent = n;
 }
 
 // ── 고치기 ──
@@ -460,13 +469,23 @@ document.addEventListener("keydown", e => {
   const mod = e.metaKey || e.ctrlKey;
   const k = e.key.toLowerCase();
   if (editing && mod && (k === "z" || k === "y")) return;   // 편집 중엔 입력칸 자체 되돌리기
+  // 고르기 창(명단 표·조직도·출석표 행삶·양육): ↑↓ Enter Esc 로 고른다. 글자를 치면 창을 닫고 그 글자는 아래로 간다
+  if (!pickEl.hidden) {
+    if (e.key.length !== 1 && e.key !== "Process" && !e.isComposing) return pickKey(e);
+    closePick();
+  }
+  if (view !== "roster") {   // 주보·출석·대표기도 탭: 저장만. 고치던 글자를 먼저 마친다
+    if (mod && k === "s") { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); save(); }
+    // 출석표는 명단 칸을 고치므로 명단과 같은 되돌리기를 쓴다 (글자를 고치는 중이면 입력칸 자체 되돌리기)
+    if (view === "attendance" && mod && (k === "z" || k === "y") && !editingText()) {
+      e.preventDefault();
+      return k === "y" || e.shiftKey ? redo() : undo();
+    }
+    return;
+  }
   if (mod && k === "z") { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if (mod && k === "y") { e.preventDefault(); return redo(); }
   if (mod && k === "s") { e.preventDefault(); return save(); }
-  if (!pickEl.hidden) {
-    if (e.key.length !== 1 && e.key !== "Process" && !e.isComposing) return pickKey(e);
-    closePick();   // 글자를 치면 고르기 대신 바로 입력한다
-  }
   if (tab !== "list") return;
   if (e.key === "Escape" && !menu.hidden) { menu.hidden = true; return; }
   if (e.key === "Escape" && picked.size && !editing) { picked.clear(); return render(); }
@@ -501,7 +520,7 @@ menu.addEventListener("click", e => {
   if (act === "above") return addRowAt(i);
   if (act === "below") return addRowAt(i + 1);
   const ids = menuTargets();
-  if (!confirm(ids.length > 1 ? `선택한 ${ids.length}명을 삭제할까요?` : `${rows[i].vals[0] || "이 행"}을(를) 삭제할까요?`)) return;
+  if (!confirm(ids.length > 1 ? `선택한 ${ids.length}명을 삭제할까요?` : `${nameOf(rows[i]) || "이 행"}을(를) 삭제할까요?`)) return;
   const b = []; removeRows(b, ids); record(b);
   render();
 });
