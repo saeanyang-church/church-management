@@ -54,10 +54,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: 올릴 파일만 모으기
         run: |
-          mkdir _site && cp web/index.html web/roster.css web/app.js web/org.js web/sheet.js _site/
+          mkdir _site && cp web/index.html web/roster.css web/bulletin.css web/attendance.css web/prayer.css web/church.css web/sheet.js web/church.js web/church-ui.js web/app.js web/org.js _site/
           # 브라우저가 담아 둔 옛 파일과 새 파일이 섞이지 않게 우리 파일 주소에 커밋 번호를 붙인다
-          sed -i -E "s/(href=\"roster\.css|src=\"(sheet|app|org)\.js)\"/\1?v=${GITHUB_SHA::7}\"/g" _site/index.html
-          grep -c "?v=${GITHUB_SHA::7}" _site/index.html | grep -qx 4
+          sed -i -E "s/(href=\"(roster|bulletin|attendance|prayer|church)\.css|src=\"(sheet|church|church-ui|app|org)\.js)\"/\1?v=${GITHUB_SHA::7}\"/g" _site/index.html
+          grep -c "?v=${GITHUB_SHA::7}" _site/index.html | grep -qx 10
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

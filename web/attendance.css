@@ -1,0 +1,277 @@
+/* attendance.css 를 #view-attendance 범위로 감싼 것 — 손으로 고치지 말고 원본을 고친 뒤 scripts/scope-css.js 로 다시 만든다 */
+#view-attendance {
+  margin: 0;
+  padding: 0;
+  background: #eaeaea;
+  font-family: "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+}
+#view-attendance .header-nav {
+  background: #ffffff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+#view-attendance .nav-left {
+  display: flex;
+  gap: 0;
+  justify-self: start;
+}
+#view-attendance .nav-tab {
+  padding: 16px 28px;
+  text-decoration: none;
+  color: #666;
+  font-weight: 500;
+  font-size: 16px;
+  border-bottom: 3px solid transparent;
+  transition: all 0.2s;
+}
+#view-attendance .nav-tab:hover {
+  background-color: #f5f5f5;
+  color: #333;
+}
+#view-attendance .nav-tab.active {
+  color: #4CAF50;
+  border-bottom-color: #4CAF50;
+}
+#view-attendance .pagination-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+}
+#view-attendance .nav-btn {
+  width: 36px;
+  height: 36px;
+  border: 2px solid #333;
+  background-color: #ffffff;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.3s ease;
+  color: #333;
+}
+#view-attendance .nav-btn:hover:not(:disabled) {
+  background-color: #333;
+  color: #ffffff;
+  transform: scale(1.1);
+}
+#view-attendance .nav-btn:disabled {
+  border-color: #ccc;
+  color: #ccc;
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+#view-attendance .nav-btn span {
+  line-height: 1;
+  margin-top: -2px;
+}
+#view-attendance .page-indicator {
+  font-size: 16px;
+  font-weight: bold;
+  color: #333;
+  min-width: 60px;
+  text-align: center;
+}
+#view-attendance {
+  --a4-w: 210mm;
+  --a4-h: 297mm;
+
+  
+  --m-x: 15mm;
+  --m-y: 12mm;
+
+  
+  --content-w: calc(var(--a4-w) - (var(--m-x) * 2)); 
+}
+#view-attendance .attendance-container {
+  width: var(--a4-w);
+  min-height: var(--a4-h);
+  margin: 12px auto;
+  background: #fff;
+  box-sizing: border-box;
+  padding: var(--m-y) var(--m-x);
+
+  
+  box-shadow: 0 0 0 1px #ddd;
+
+  
+  transition: transform 0.2s ease;
+}
+#view-attendance .cell-groups {
+  margin: 0 0 15mm 0;
+}
+#view-attendance .attendance-table {
+  width: var(--content-w);
+  margin: 0 auto;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 11pt;          
+}
+#view-attendance .attendance-table th, #view-attendance .attendance-table td {
+  border: 0.5pt solid #000;
+
+  
+  padding: 0 1.2mm;          
+
+  
+  height: 6.5mm;             
+
+  text-align: center;
+  vertical-align: middle;
+
+  line-height: 1;            
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+#view-attendance .attendance-table thead th {
+  background: #d9d9d9;
+  font-size: 12pt;         
+  font-weight: 700;
+  height: 8mm;
+}
+#view-attendance .table-title {
+  font-size: 12pt;
+  font-weight: 800;
+  height: 8mm;
+  line-height: 1;
+}
+#view-attendance .col-no { width: 10mm; }
+#view-attendance .col-name { width: 22mm; }
+#view-attendance .col-birth { width: 24mm; }
+#view-attendance .col-phone { width: 40mm; }
+#view-attendance .col-action { width: 14mm; }
+#view-attendance .col-training { width: 14mm; }
+#view-attendance .col-week { width: 11.2mm; }
+#view-attendance .attendance-table tbody td:nth-child(5), #view-attendance .attendance-table tbody td:nth-child(6) {
+  font-size: 13pt;
+  line-height: 1;
+}
+#view-attendance .zoom-control-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: end;
+  padding-right: 16px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  min-width: max-content; 
+}
+#view-attendance .month-filter-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 4px;
+  flex-shrink: 0;
+}
+#view-attendance .month-filter-form label {
+  font-size: 13px;
+  color: #555;
+  font-weight: 600;
+}
+#view-attendance .month-filter-form input[type="month"] {
+  height: 28px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+#view-attendance .month-submit-btn {
+  height: 28px;
+  border: 1px solid #4CAF50;
+  background: #fff;
+  color: #2f7d34;
+  border-radius: 4px;
+  padding: 0 12px;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+#view-attendance .month-submit-btn:hover {
+  background: #eaf7eb;
+}
+#view-attendance .zoom-btn {
+  background: #f5f5f5;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  width: 28px;
+  height: 28px;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  color: #333;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+#view-attendance .zoom-btn:hover {
+  background: #e0e0e0;
+  border-color: #4CAF50;
+}
+#view-attendance .zoom-control-inline input[type="range"] {
+  width: 120px;
+  min-width: 80px;
+  cursor: pointer;
+  flex-shrink: 1;
+}
+#view-attendance .print-btn {
+  background: #4CAF50;
+  border: none;
+  border-radius: 4px;
+  padding: 6px 14px;
+  font-size: 14px;
+  color: white;
+  cursor: pointer;
+  transition: all 0.2s;
+  margin-left: 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  line-height: 1.2;
+}
+#view-attendance .print-btn:hover {
+  background: #45a049;
+  transform: scale(1.05);
+}
+@media print {
+#view-attendance *, #view-attendance {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+#view-attendance > *:not(.attendance-container) {
+    display: none !important;
+  }
+#view-attendance {
+    margin:0;
+    padding:0;
+    background:#fff;
+  }
+#view-attendance .attendance-container {
+    margin:0;
+    box-shadow:none;
+    width: var(--a4-w);
+    min-height: var(--a4-h);
+    padding: 0 var(--m-x); 
+    transform: none !important; 
+  }
+#view-attendance .cell-groups {
+    display: block !important; 
+    page-break-inside: avoid;
+  }
+#view-attendance .cell-groups:nth-child(3n) {
+    page-break-after: always;
+  }
+#view-attendance .cell-groups:last-child {
+    page-break-after: auto;
+  }
+
+}
+

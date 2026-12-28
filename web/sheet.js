@@ -79,11 +79,15 @@
     return text;
   }
 
+  /** 주보·대표기도 설정을 담는 시트 — 명단 시트 후보가 아니다 (church.js 가 이 이름으로 읽고 쓴다) */
+  const SETTING_SHEETS = ["주보설정", "대표기도설정"];
+
   /** 「26년명단」처럼 이름이 「명단」으로 끝나는 시트 목록과, 올해 시트(없으면 첫 시트)를 돌려준다. */
   function rosterSheets(workbook, year) {
     const all = workbook.worksheets.map(ws => ws.name);
     const names = all.filter(n => n.trim().endsWith("명단"));
-    const list = names.length ? names : all;
+    const others = all.filter(n => !SETTING_SHEETS.includes(n));   // 「명단」 시트가 없어도 설정 시트는 명단 후보가 아니다
+    const list = names.length ? names : others.length ? others : all;
     const yy = year % 100;
     const wanted = [`${yy}년명단`, `${pad(yy)}년명단`, `${year}년명단`];
     return { names: list, defaultName: wanted.find(n => list.includes(n)) || list[0] };
@@ -157,7 +161,7 @@
     if (oldEnd > newEnd) ws.spliceRows(newEnd + 1, oldEnd - newEnd);
   }
 
-  const api = { cellText, displayText, toValue, columnKind, choices, rosterSheets, readTable, writeTable };
+  const api = { cellText, displayText, toValue, columnKind, choices, rosterSheets, readTable, writeTable, SETTING_SHEETS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.RosterSheet = api;
 })(this);

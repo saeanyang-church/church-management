@@ -10,9 +10,13 @@
 <title>인원 관리</title>
 <link rel="icon" href="data:," />
 <link rel="stylesheet" href="roster.css" />
+<link rel="stylesheet" href="bulletin.css" />
+<link rel="stylesheet" href="attendance.css" />
+<link rel="stylesheet" href="prayer.css" />
+<link rel="stylesheet" href="church.css" />
 </head>
 <body>
-<div class="page">
+<div class="shell" id="shell">
   <div class="card">
 
     <!-- 처음 화면: 파일 열기 / 지난 파일 다시 열기 / 지원 안 되는 브라우저 -->
@@ -52,12 +56,23 @@
         <button class="btn primary" id="keepMine">내 변경으로 저장</button>
       </div>
 
+      <nav class="views" id="views" aria-label="화면">
+        <span class="vtabs"><button data-view="roster" class="on">인원 관리</button><button data-view="bulletin">주보</button><button data-view="attendance">연락처 및 출석현황</button><button data-view="prayer">대표기도</button></span>
+        <span class="vslot" id="vslot"></span>
+        <span class="grow"></span>
+        <button class="btn" id="setBtn" aria-expanded="false" aria-controls="setPanel">⚙ 설정</button>
+        <button class="btn primary" id="save" title="저장 (Ctrl+S)" disabled>저장<span class="badge" id="badge" hidden></span></button>
+      </nav>
+
+      <section id="view-roster">
       <div class="head">
-        <h1>인원 관리</h1>
         <span class="tabs" id="tabs"><button data-tab="list" class="on">명단</button><button data-tab="org">조직도</button></span>
         <select class="field" id="sheet" title="시트"></select>
         <span class="count" id="count"></span>
-        <label class="chk" id="offWrap" hidden><input type="checkbox" id="showOff"> 쉬는 사람도 보기</label>
+        <button class="btn" id="addMok" hidden>＋ 목장 만들기</button>
+        <span class="bar" id="bar">
+          <span id="filters"></span>
+        </span>
         <span class="grow"><span class="selbar" id="selBar" hidden>
           <span class="picked" id="picked"></span>
           <select class="field" id="bulkCol"></select>
@@ -69,6 +84,10 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
           </button>
         </span></span>
+        <label class="search" id="searchWrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input class="field" type="search" id="search" placeholder="검색" />
+        </label>
         <span class="icons">
           <button class="btn icon" id="addRow" title="사람 추가" aria-label="사람 추가">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -80,19 +99,14 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg>
           </button>
         </span>
-        <button class="btn primary" id="save" title="저장 (Ctrl+S)" disabled>저장<span class="badge" id="badge" hidden></span></button>
-      </div>
-
-      <div class="bar" id="bar">
-        <label class="search">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <input class="field" type="search" id="search" placeholder="검색" />
-        </label>
-        <span id="filters"></span>
       </div>
 
       <div class="grid-wrap" id="gridWrap"><table id="grid"></table></div>
       <div class="board" id="board" hidden></div>
+      </section>
+      <section id="view-bulletin" hidden></section>
+      <section id="view-attendance" hidden></section>
+      <section id="view-prayer" hidden></section>
     </div>
   </div>
 </div>
@@ -106,9 +120,15 @@
 <div class="pick" id="pick" role="listbox" hidden></div>
 <input type="file" id="fileInput" accept=".xlsx" hidden />
 <div class="toast" id="toast"></div>
+<aside class="setpanel" id="setPanel" hidden aria-labelledby="setTitle">
+  <div class="sethead"><strong id="setTitle">설정</strong><button class="btn icon" id="setClose" title="닫기 (Esc)" aria-label="닫기">×</button></div>
+  <div class="setbody" id="setBody"></div>
+</aside>
 
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" integrity="sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz" crossorigin="anonymous"></script>
 <script src="sheet.js"></script>
+<script src="church.js"></script>
+<script src="church-ui.js"></script>
 <script src="app.js"></script>
 <script src="org.js"></script>
 </body>
